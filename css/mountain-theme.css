@@ -1,0 +1,93 @@
+/* ==========================================================================
+   MOUNTAIN THEME — carries the first page's look across the whole site:
+   midnight-black ground (60%), blue atmosphere (30%), a little lime (10%),
+   silver-grey headings like the hero name, falling snow, and the mountain
+   photo again at the very bottom. Switched on by class="theme-mountain" on <body>.
+   ========================================================================== */
+
+.theme-mountain {
+  --accent: #7aa7dc;                    /* readable blue built from #093E78 */
+  --green: var(--h-lime);               /* the 10% accent */
+  --m-text: #c9d1dc;
+  --m-dim: rgba(201, 209, 220, .66);
+  --m-faint: rgba(201, 209, 220, .42);
+  --m-line: rgba(160, 180, 210, .15);
+  --m-glass: rgba(14, 22, 38, .55);
+  --m-glow: rgba(9, 62, 120, .32);
+  background: var(--h-black);
+}
+
+/* silver-grey headings, same as the hero name */
+.theme-mountain .sec-title,
+.theme-mountain .p-title,
+.theme-mountain .contact-title em,
+.theme-mountain .stat b,
+.theme-mountain .ascent-title,
+.theme-mountain .ascent-card h3,
+.theme-mountain .summit-card h4,
+.theme-mountain .alt-val,
+.theme-mountain .foot-word {
+  background: var(--name-grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.theme-mountain .eyebrow { color: #8fa9cc; }
+.theme-mountain .sec-blurb { color: var(--m-dim); }
+
+/* falling snow across the site (drawn by js/mountain-theme.js; hidden while the hero's own snow is on screen) */
+#site-snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 45; pointer-events: none; transition: opacity .6s; }
+
+/* ---------- loader ---------- */
+.theme-mountain #loader { background: var(--h-black); color: var(--m-text); }
+.theme-mountain .loader-pill { background: rgba(201, 209, 220, .08); }
+.theme-mountain .loader-bar { background: var(--name-grad); }
+
+/* ---------- about / timeline ---------- */
+.theme-mountain #about {
+  background: radial-gradient(70% 35% at 50% 0%, var(--m-glow), transparent 70%), var(--h-black);
+  color: var(--m-text);
+}
+.theme-mountain .stat span, .theme-mountain .t-label { color: var(--m-faint); }
+.theme-mountain .ac-rope span { color: var(--m-dim); }
+.theme-mountain .tag { color: var(--m-dim); border-color: var(--m-line); }
+
+/* ---------- certificates ---------- */
+.theme-mountain #certificates { background: radial-gradient(60% 40% at 50% 100%, var(--m-glow), transparent 70%), var(--h-black); }
+.theme-mountain .pill-outline { color: var(--m-text); border-color: var(--m-line); }
+.theme-mountain .pill-outline:hover { background: var(--h-lime); color: var(--h-black); border-color: var(--h-lime); }
+
+/* ---------- projects (was cream) ---------- */
+.theme-mountain #projects {
+  background: radial-gradient(60% 40% at 50% 0%, rgba(9, 62, 120, .22), transparent 70%), var(--h-black);
+  color: var(--m-text);
+}
+.theme-mountain .p-cat { color: var(--m-faint); }
+.theme-mountain .p-desc { color: var(--m-dim); }
+.theme-mountain .p-tags span { background: rgba(201, 209, 220, .06); border: 1px solid var(--m-line); color: var(--m-text); }
+.theme-mountain .p-link { color: var(--m-text); }
+.theme-mountain .p-more { background: var(--h-lime); color: var(--h-black); }
+.theme-mountain .p-more:hover { background: #e2ff5e; }
+
+/* ---------- contact (was cream) ---------- */
+.theme-mountain #contact {
+  background: radial-gradient(40% 40% at 50% 26%, rgba(9, 62, 120, .5), transparent 70%), var(--h-black);   /* glow behind the summit */
+  color: var(--m-text);
+}
+.theme-mountain .contact-blurb { color: var(--m-dim); }
+.theme-mountain .send-btn { background: var(--h-lime); color: var(--h-black); }
+.theme-mountain .send-btn:hover { background: #e2ff5e; }
+.theme-mountain .form-note { color: var(--m-dim); }
+
+/* ---------- footer (was cream) — the mountain photo returns behind the giant name ---------- */
+.theme-mountain #footer { background: var(--h-black); color: var(--m-text); border-top-color: var(--m-line); }
+.theme-mountain .logo-box { background: rgba(201, 209, 220, .08); color: var(--m-text); }
+.theme-mountain .foot-brand p { color: var(--m-dim); }
+.theme-mountain .resume-btn { background: var(--h-lime); color: var(--h-black); }
+.theme-mountain .legal, .theme-mountain .foot-cols h4 { color: var(--m-faint); }
+.theme-mountain .foot-giant { min-height: 30vw; background: radial-gradient(50% 60% at 50% 70%, var(--m-glow), transparent 75%); }
+.theme-mountain .foot-landscape {
+  z-index: 0;
+  background:
+    linear-gradient(to bottom, rgba(11, 11, 12, 0) 72%, var(--h-black) 100%),
+    url("../assets/mountain.webp") center bottom / 100% auto no-repeat;
+  -webkit-mask-image: none; mask-image: none;
+}
+.theme-mountain .foot-word { z-index: 1; filter: drop-shadow(0 12px 30px rgba(0, 0, 0, .7)); }
