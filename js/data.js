@@ -117,7 +117,8 @@ window.SITE = {
     profileLabel: "Credentials directory",
     profileUrl: "https://portfolio-1-three-dun.vercel.app/credentials.html",
     // logo = the issuer's symbol shown on the card; file = the certificate PDF it opens (new tab) when clicked;
-    // preview = an image of the certificate shown at the top of the card (made from the PDF's first page).
+    // preview = an image of the certificate shown at the top of the card (made from the PDF's first page);
+    // full = a larger image of it, shown after the visitor tears the ticket.
     // A card with no `file` falls back to `url`.
     items: [
       { title: "Introduction to Modern AI",         issuer: "Cisco Networking Academy · 18 Jun 2026",
@@ -125,13 +126,13 @@ window.SITE = {
         url: "https://portfolio-1-three-dun.vercel.app/credentials.html" },     // EDIT — add the PDF as `file:` when you have it
       { title: "Introduction to Data Science",      issuer: "Cisco Networking Academy · 19 Jun 2026",
         logo: "assets/certificates/logo-cisco.png",
-        file: "assets/certificates/cisco-intro-to-data-science.pdf", preview: "assets/certificates/preview-cisco-intro-to-data-science.webp" },
+        file: "assets/certificates/cisco-intro-to-data-science.pdf", preview: "assets/certificates/preview-cisco-intro-to-data-science.webp", full: "assets/certificates/full-cisco-intro-to-data-science.webp" },
       { title: "Introduction to Agentic AI on AWS", issuer: "AWS Training & Certification · 24 Jun 2026",
         logo: "assets/certificates/logo-aws.png",
-        file: "assets/certificates/aws-intro-to-agentic-ai.pdf", preview: "assets/certificates/preview-aws-intro-to-agentic-ai.webp" },
+        file: "assets/certificates/aws-intro-to-agentic-ai.pdf", preview: "assets/certificates/preview-aws-intro-to-agentic-ai.webp", full: "assets/certificates/full-aws-intro-to-agentic-ai.webp" },
       { title: "Introduction to AI",                issuer: "Google & Coursera · 23 Jun 2026",
         logo: "assets/certificates/logo-google.png",
-        file: "assets/certificates/google-coursera-intro-to-ai.pdf", preview: "assets/certificates/preview-google-coursera-intro-to-ai.webp" }
+        file: "assets/certificates/google-coursera-intro-to-ai.pdf", preview: "assets/certificates/preview-google-coursera-intro-to-ai.webp", full: "assets/certificates/full-google-coursera-intro-to-ai.webp" }
     ]
   },
 
@@ -160,7 +161,7 @@ window.SITE = {
         desc: "High-concurrency database design for multi-theatre seat reservations, with stored-procedure transaction locks and real-time availability updates.",
         tags: ["DBMS", "SQL", "Stored Procedures"],
         live: "", more: "https://portfolio-1-three-dun.vercel.app/projects.html", moreLabel: "Inspect architecture", accent: "245,158,11",
-        mock: { title: "Booking Engine", badge: "ACID", stat: "0%", statLabel: "DOUBLE BOOKING", lines: ["< 20ms query lock", "Seat locking"] } },
+        mock: { title: "Booking Engine", badge: "SQL", stat: "ACID", statLabel: "ZERO DOUBLE BOOKINGS", lines: ["< 20ms query lock", "Seat locking"] } },
       { cat: "SQL Architecture · Nov 2026", title: "Hospital Management",
         desc: "End-to-end relational system for hospital operations — patient records, staff scheduling, automated billing and role-based security.",
         tags: ["PostgreSQL", "SQL", "Data Modeling"],
@@ -176,6 +177,9 @@ window.SITE = {
     blurb: "Have a project in mind, a question about my work, or just want to say hi? My inbox is always open. I'll try my best to get back to you!"
   },
   footer: {
+    status: "Open to internships",                 // the lime "signal" in the footer's summit log — edit or leave "" to hide
+    coords: "13.08° N · 80.27° E",                 // Chennai
+    timeZone: "Asia/Kolkata",                      // for the live local time
     blurb: "AI/ML engineer and dual-degree student at VIT Chennai × IIT Madras, building intelligent systems between silicon and cloud.",
     socials: [
       { label: "GitHub",   url: "https://github.com/hariganesh-J27" },          // from your resume

@@ -24,22 +24,51 @@
   <div class="grain" aria-hidden="true"></div>
 
   <!-- Floating pill navigation -->
-  <nav id="navbar" aria-label="Main">
-    <div class="nav-brand" id="nav-brand"></div>
-    <div class="nav-links">
-      <a href="#hero-section">Home<i></i></a>
-      <a href="#about">About<i></i></a>
-      <a href="#tech-stack">Tech Stack<i></i></a>
-      <a href="#projects">Projects<i></i></a>
+  <!-- the dock: a liquid-glass pill nav (js/pill-nav.js, a port of React Bits' PillNav) -->
+  <nav id="navbar" class="pill-nav" data-layout="split" aria-label="Main">
+    <span class="pill-nav__logo pill-nav__surface">
+      <a class="pill-nav__logo-link" href="#hero-section" aria-label="Hari Ganesh J — home"><span class="pill-nav__mark nav-brand" id="nav-brand"></span></a>
+      <span class="pill-nav__rim"></span>
+    </span>
+    <div class="pill-nav__bar pill-nav__surface">
+      <div class="pill-nav__track">
+        <ul class="pill-nav__list nav-links">
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#hero-section"><span class="pill-nav__face">Home</span></a></li>
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#about"><span class="pill-nav__face">About</span></a></li>
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#tech-stack"><span class="pill-nav__face">Tech Stack</span></a></li>
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#certificates"><span class="pill-nav__face">Certificates</span></a></li>
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#projects"><span class="pill-nav__face">Projects</span></a></li>
+          <li class="pill-nav__slot"><a class="pill-nav__item" href="#contact"><span class="pill-nav__face">Contact</span></a></li>
+        </ul>
+        <span class="pill-nav__glide" aria-hidden="true"></span>
+        <div class="pill-nav__ink" aria-hidden="true"><span class="pill-nav__ink-item">Home</span><span class="pill-nav__ink-item">About</span><span class="pill-nav__ink-item">Tech Stack</span><span class="pill-nav__ink-item">Certificates</span><span class="pill-nav__ink-item">Projects</span><span class="pill-nav__ink-item">Contact</span></div>
+        <span class="pill-nav__dot" aria-hidden="true"></span>
+      </div>
+      <span class="pill-nav__rim"></span>
     </div>
-    <div class="nav-right">
-      <button id="sound-toggle" type="button" title="Mute UI sounds" aria-label="Toggle sound" aria-pressed="true">
+    <span class="pill-nav__logo pill-nav__sound pill-nav__surface">
+      <button id="sound-toggle" class="pill-nav__logo-link" type="button" title="Mute UI sounds" aria-label="Toggle sound" aria-pressed="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
           <path class="wave" d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path>
         </svg>
       </button>
-      <a href="#contact" class="nav-cta">Contact</a>
+      <span class="pill-nav__rim"></span>
+    </span>
+    <button class="pill-nav__toggle pill-nav__surface" type="button" aria-expanded="false" aria-controls="pn-panel" aria-label="Open menu">
+      <span class="pill-nav__burger" aria-hidden="true"><span class="pill-nav__line pill-nav__line--top"></span><span class="pill-nav__line pill-nav__line--bottom"></span></span>
+      <span class="pill-nav__rim"></span>
+    </button>
+    <div class="pill-nav__panel pill-nav__surface" id="pn-panel" hidden>
+      <ul class="pill-nav__menu">
+        <li><a class="pill-nav__row" href="#hero-section" tabindex="-1">Home</a></li>
+        <li><a class="pill-nav__row" href="#about" tabindex="-1">About</a></li>
+        <li><a class="pill-nav__row" href="#tech-stack" tabindex="-1">Tech Stack</a></li>
+        <li><a class="pill-nav__row" href="#certificates" tabindex="-1">Certificates</a></li>
+        <li><a class="pill-nav__row" href="#projects" tabindex="-1">Projects</a></li>
+        <li><a class="pill-nav__row" href="#contact" tabindex="-1">Contact</a></li>
+      </ul>
+      <span class="pill-nav__rim"></span>
     </div>
   </nav>
 
@@ -57,6 +86,8 @@
                 <h2 id="intro-name"></h2>
               </div>
               <div class="hero-mountains" aria-hidden="true">
+                <!-- Hari's portrait as a mist rising behind the range (from his own illustrated sticker; monochrome, dotted, fading into the fog) -->
+                <img class="m-layer m-portrait" src="assets/portrait-mist.webp" alt="" draggable="false" style="--d:-5">
                 <!-- Photo: Marek Piwnicki on Unsplash (Unsplash License), sky cut out + colour-graded -->
                 <img class="m-layer m-photo" src="assets/mountain.webp" alt="" style="--d:-12">
                 <canvas class="m-fog" id="m-fog"></canvas>
@@ -145,6 +176,7 @@
         <div class="eyebrow" id="cert-eyebrow"></div>
         <h2 class="sec-title" id="cert-title"></h2>
         <p class="sec-blurb" id="cert-blurb"></p>
+        <p class="pm-hint cert-hint mono"><i aria-hidden="true"></i>Grab a ticket’s stub and pull · tear it off to reveal the certificate</p>
       </div>
       <div class="summits" id="summits">
         <div class="cert-ring" id="cert-ring"><div class="ring" id="ring"></div></div>
@@ -154,38 +186,57 @@
           <button type="button" class="ring-btn" id="ring-next" aria-label="Next certificate">→</button>
         </div>
       </div>
+      <!-- certificate viewer: opens once a card's stub is torn off (or the certificate is clicked) -->
+      <div class="cv" id="cv" hidden>
+        <div class="cv-box" role="dialog" aria-modal="true" aria-label="Certificate">
+          <button type="button" class="cv-close" id="cv-close" aria-label="Close">✕</button>
+          <figure class="cv-full" id="cv-full">
+            <div class="cv-frame" id="cv-frame"></div>
+            <figcaption><span class="mono" id="cv-cap"></span><a class="pm-open" id="cv-pdf" href="#" target="_blank" rel="noopener"><span>Open PDF</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a></figcaption>
+          </figure>
+        </div>
+      </div>
       <div class="cert-cta"><a id="cert-profile" class="pill-outline" href="#" target="_blank" rel="noopener"></a></div>
     </section>
 
-    <!-- ============ PROJECTS (full-screen sphere of summit tiles — plain-JS port of React Bits' InfiniteMenu) ============ -->
+    <!-- ============ PROJECTS (a candlestick "range" over Mount Fuji: each peak of the chart is one project) ============ -->
     <section id="projects">
-      <div class="proj-menu" id="proj-menu">
-        <!-- overlay for the project in front (filled from js/data.js) -->
-        <div class="pm-overlay" id="pm-overlay">
-          <div class="pm-left">
-            <div class="pm-summit mono" id="pm-summit"></div>
-            <h3 class="pm-title" id="pm-title"></h3>
-            <div class="pm-cat mono" id="pm-cat"></div>
-          </div>
-          <div class="pm-right">
-            <p class="pm-desc" id="pm-desc"></p>
-            <div class="pm-tags" id="pm-tags"></div>
-            <div class="pm-metric"><b id="pm-stat"></b><span class="mono" id="pm-stat-label"></span></div>
-          </div>
-          <div class="pm-focus" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-          <a class="pm-open" id="pm-open" href="#" target="_blank" rel="noopener"><span>Inspect architecture</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        </div>
-      </div>
+      <!-- Photo: Benjamin George on Unsplash (Unsplash License) -->
+      <div class="pc-bg" aria-hidden="true"></div>
       <div class="pm-head">
         <div class="eyebrow" id="proj-eyebrow"></div>
         <h2 class="pm-heading" id="proj-title"></h2>
+        <p class="pm-hint mono"><i aria-hidden="true"></i>Click a summit to inspect</p>
       </div>
-      <div class="pm-nav">
-        <button type="button" class="pm-btn" id="pm-prev" aria-label="Previous project">←</button>
-        <span class="pm-count mono" id="pm-count">01 / 05</span>
-        <button type="button" class="pm-btn" id="pm-next" aria-label="Next project">→</button>
+      <div class="pc-ticker mono" id="pc-ticker"></div>
+      <svg class="pc-chart" id="pc-chart" aria-hidden="true"></svg>
+      <div class="pc-labels" id="pc-labels" role="group" aria-label="Projects, one per summit"></div>
+
+      <!-- details of the project you click -->
+      <div class="pc-panel" id="pc-panel" hidden>
+        <div class="pc-card" role="dialog" aria-modal="true" aria-labelledby="pc-title">
+          <button type="button" class="pc-close" id="pc-close" aria-label="Close">✕</button>
+          <div class="pc-main">
+            <div class="pc-summit mono" id="pc-summit"></div>
+            <h3 class="pc-title" id="pc-title"></h3>
+            <div class="pc-cat mono" id="pc-cat"></div>
+            <p class="pc-desc" id="pc-desc"></p>
+            <div class="pc-tags" id="pc-tags"></div>
+          </div>
+          <aside class="pc-side">
+            <span class="pc-badge mono" id="pc-badge"></span>
+            <div class="pc-name" id="pc-name"></div>
+            <b class="pc-stat" id="pc-stat"></b>
+            <span class="pc-stat-label mono" id="pc-stat-label"></span>
+            <ul class="pc-lines" id="pc-lines"></ul>
+          </aside>
+          <div class="pc-actions">
+            <button type="button" class="pm-btn" id="pc-prev" aria-label="Previous project">←</button>
+            <a class="pm-open" id="pc-open" href="#" target="_blank" rel="noopener"><span>Inspect architecture</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 17L17 7M17 7H9M17 7V15" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+            <button type="button" class="pm-btn" id="pc-next" aria-label="Next project">→</button>
+          </div>
+        </div>
       </div>
-      <p class="pm-hint mono">Drag to spin the range · click a summit</p>
     </section>
 
     <!-- ============ CONTACT (a night summit with a signal beacon; the form is the summit register) ============ -->
@@ -194,8 +245,8 @@
       <div class="contact-peak" aria-hidden="true">
         <!-- Photo: Tyler Lastovich on Unsplash (Unsplash License), sky cut out + colour-graded -->
         <img class="cp-photo" src="assets/ice-peak.webp" alt="" draggable="false">
-        <div class="beacon"><i></i><i></i><i></i><b></b><span class="mono">Base station · send a signal</span></div>
       </div>
+      <div class="lanyard" id="lanyard"></div>
       <div class="contact-grid">
         <div class="contact-left">
           <div class="eyebrow" id="contact-eyebrow"></div>
@@ -217,10 +268,17 @@
             </li>
           </ul>
         </div>
+        <!-- the base station: a radio mast rising from the summit; the summit register hangs from its beacon on a lanyard.
+             Tap the card to flip it and sign the register (js/lanyard.js — a port of React Bits' Lanyard, needs WebGL). -->
+        <div class="reg-stage" id="reg-stage">
+          <svg class="reg-mast" id="reg-mast" aria-hidden="true"></svg>
+          <div class="beacon"><i></i><i></i><i></i><b></b><span class="mono">Base station · send a signal</span></div>
+          <p class="reg-hint mono" id="reg-hint" aria-hidden="true">Tap the card to sign the register</p>
         <form class="contact-card" id="contact-form" novalidate>
           <div class="cc-head">
             <span class="cc-flag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V3" stroke="currentColor" stroke-width="1.6"/><path d="M5 4h12l-3 4 3 4H5" fill="currentColor"/></svg></span>
-            <div><b>Summit register</b><span>Fill in your details below to draft an email in your mail client.</span></div>
+            <div><b>Summit register</b><span>Fill in your details to draft an email in your mail client.</span></div>
+            <button type="button" class="cc-back" id="cc-back" aria-label="Flip the card back">↺</button>
           </div>
           <label>Name<input type="text" name="name" placeholder="Your name" autocomplete="name" required></label>
           <label>Email<input type="email" name="email" placeholder="you@domain.com" autocomplete="email" required></label>
@@ -228,35 +286,57 @@
           <button type="submit" class="send-btn"><span>Send message</span><i aria-hidden="true">→</i></button>
           <p class="form-note" id="form-note" role="status"></p>
         </form>
+        </div>
       </div>
     </section>
   </main>
 
   <!-- ============ FOOTER ============ -->
   <footer id="footer">
-    <div class="foot-top">
-      <div class="foot-brand">
-        <div class="foot-brand-top">
-          <div class="logo-box" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 3 12 8 18"/><polyline points="16 6 21 12 16 18"/></svg>
+    <!-- a beam of light drops onto the glass panel and spills over its edges (js/laser-flow.js, a port of React Bits' LaserFlow) -->
+    <div class="foot-laser" id="foot-laser" aria-hidden="true"></div>
+    <!-- base camp: the links sit on a liquid-glass panel (like the dock) -->
+    <div class="foot-glass">
+      <svg class="fg-topo" id="fg-topo" aria-hidden="true" preserveAspectRatio="none"></svg>
+      <div class="foot-top">
+        <div class="foot-brand">
+          <div class="foot-brand-top">
+            <div class="logo-box" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 6 3 12 8 18"/><polyline points="16 6 21 12 16 18"/></svg>
+            </div>
+            <a class="resume-btn" id="resume-btn" href="#" download>Download Resume
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>
+            </a>
           </div>
-          <a class="resume-btn" id="resume-btn" href="#" download>Download Resume
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>
-          </a>
+          <h3 class="fg-eyebrow mono" id="foot-name"></h3>
+          <p class="fg-cta">Ready for the <em>next ascent?</em></p>
+          <p id="foot-blurb"></p>
+          <ul class="foot-socials" id="foot-socials" aria-label="Socials"></ul>
         </div>
-        <h3 id="foot-name"></h3>
-        <p id="foot-blurb"></p>
-        <div class="legal">
-          <span id="legal-1"></span>
-          <span id="legal-2"></span>
+        <div class="foot-cols">
+          <div><h4><i aria-hidden="true"></i>Menu</h4><ul class="fg-list fg-menu" id="foot-menu"></ul></div>
+          <div><h4><i aria-hidden="true"></i>Featured Projects</h4><ul class="fg-list fg-projects" id="foot-projects"></ul></div>
         </div>
       </div>
-      <div class="foot-cols">
-        <div><h4>Menu</h4><ul id="foot-menu"></ul></div>
-        <div><h4>Socials</h4><ul id="foot-socials"></ul></div>
-        <div><h4>Featured Projects</h4><ul id="foot-projects"></ul></div>
+      <!-- the climb in numbers -->
+      <ul class="fg-stats" id="fg-stats"></ul>
+      <div class="fg-bottom">
+        <div class="legal"><span id="legal-1"></span><span id="legal-2"></span></div>
+        <span class="fg-made mono"><i aria-hidden="true"></i>Designed &amp; built at base camp · Chennai</span>
       </div>
+      <span class="foot-rim" aria-hidden="true"></span>
     </div>
+
+    <!-- summit log: where, when, and a way back down -->
+    <div class="summit-log mono" id="summit-log">
+      <span class="sl-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.2-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.8 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="9.8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><b id="sl-coords"></b></span>
+      <i aria-hidden="true">·</i><span class="sl-item" id="sl-place"></span>
+      <i aria-hidden="true">·</i><span class="sl-item">Local time <b id="sl-time">--:--</b></span>
+      <i aria-hidden="true" id="sl-status-sep">·</i><span class="sl-item sl-status" id="sl-status"><span class="sl-dot" aria-hidden="true"></span><span id="sl-status-text"></span></span>
+      <button type="button" class="sl-top" id="sl-top">↑ Back to base camp</button>
+    </div>
+
+    <!-- the summit: the giant name, cut out of the mountain; it rises as you arrive -->
     <div class="foot-giant" aria-hidden="true">
       <div class="foot-landscape"></div>
       <div class="foot-word" id="foot-word"></div>
@@ -269,7 +349,9 @@
   <script src="js/data.js"></script>
   <script src="assets/snow-peak-dots.js"></script>
   <script src="js/dither-veil.js"></script>
-  <script src="js/infinite-menu.js"></script>
+  <script src="js/pill-nav.js"></script>
+  <script src="js/lanyard.js"></script>
+  <script src="js/laser-flow.js"></script>
   <!-- opened from a folder (file://): load the hero photo as a data URI so WebGL is allowed to read it -->
   <script>if (location.protocol === 'file:') document.write('<script src="assets/mountain-data.js"><\/script>');</script>
   <script src="js/main.js"></script>
