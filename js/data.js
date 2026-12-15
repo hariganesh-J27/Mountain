@@ -6,6 +6,9 @@
    Items marked  // EDIT  still need a real value from you.
    ========================================================================== */
 window.SITE = {
+  // ---- Look --------------------------------------------------------------
+  palette: "alpine",                               // "alpine" = navy, glacier blue, summit gold · "lime" = the earlier black, blue, lime
+
   // ---- Identity ----------------------------------------------------------
   name: "Hari Ganesh J",
   brand: "HG.J",                                   // short mark in the nav pill
@@ -18,15 +21,6 @@ window.SITE = {
   resumeName: "Hari-Ganesh-J-Resume.pdf",          // file name the browser saves it as
 
   // ---- Hero --------------------------------------------------------------
-  // Words appear ONE BY ONE: each slide replaces the previous one.
-  // Set heroGhost to true to draw a faint outline echo of the same word behind it.
-  heroGhost: false,
-  heroSlides: [
-    { word: "HELLO",   sub: "Hello, world." },
-    { word: "HARI",    sub: "I'm Hari Ganesh J" },
-    { word: "AI & ML", sub: "AI & ML Engineer" }
-  ],
-
   // Intro block revealed at the end of the hero
   // (same layout as your old site: small hello line, huge name, typed line, outlined button + links)
   intro: {
@@ -54,7 +48,7 @@ window.SITE = {
       start: "Trailhead",                                // the school
       fork: "The Fork",                                  // the two degrees in parallel
       camps: ["Base Camp", "Camp I", "Camp II", "Camp III", "Summit"],
-      alts: [600, 900, 1200, 2400, 3600, 4800, 6000]     // metres on the altimeter: trailhead, fork, then each camp
+      alts: [1500, 1700, 1900, 2200, 2450, 2700, 3000]   // metres on the altimeter (About spans 1,500 → 3,000 m of the whole climb)
     },
     // cat: "edu" = the trailhead (first) and the two ropes of the fork; "core" = the camps, in order
     items: [
@@ -89,7 +83,7 @@ window.SITE = {
   tech: {
     eyebrow: "[03] Tech Stack",
     heading: "What I Use & How I Build",
-    // stages stack bottom → top as layers of a mountain; layer = the rock name shown beside it (color/hue are unused now)
+    // stages stack bottom → top as layers of a mountain; layer = the rock name shown beside it
     stages: [
       { name: "Code", layer: "Bedrock", color: "88,166,255", hue: 0.4,
         tools: ["Python 3.12", "C++20", "PyTorch 2.3", "CUDA"],
@@ -141,6 +135,7 @@ window.SITE = {
     eyebrow: "[05] Projects · Five Summits",
     heading: "Selected Works",
     blurb: "Five builds, five summits — hardware, machine learning, robotics and databases, each taken from idea to working system and each a little higher than the last.",
+    // Optional per project: shots: ["assets/projects/one.webp", "assets/projects/demo.mp4"] — shown in its panel (tap to enlarge; videos play)
     items: [
       { cat: "Featured Hardware · Sep 2025", title: "Wearable Scoliosis Detection",
         desc: "IoT wearable posture monitor using an ESP32 with ADXL345 accelerometer arrays, feeding neural regression models for real-time Cobb angle estimation.",
@@ -173,6 +168,9 @@ window.SITE = {
   // ---- Contact + footer ---------------------------------------------------
   contact: {
     eyebrow: "[06] Next Steps",
+    // The form opens a draft in the visitor's email app. To receive entries directly, create a form at a service such as
+    // Formspree and paste its address here: the form then posts to it and only says "Entry logged" once it was accepted.
+    endpoint: "",
     heading: ["Let's build", "something", "together."],
     blurb: "Have a project in mind, a question about my work, or just want to say hi? My inbox is always open. I'll try my best to get back to you!"
   },

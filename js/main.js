@@ -13,8 +13,51 @@
   const pad = n => String(n).padStart(2, '0');
   const fmtStat = (v, p, suf) => (p ? String(Math.round(v)).padStart(p, '0') : String(Math.round(v))) + (suf || '');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement;
+  // The animation libraries could not be loaded (blocked or offline CDN): fall back to minimal mode.
+  if (root.dataset.mode === 'cinematic' && !(window.gsap && window.ScrollTrigger)) { root.dataset.mode = 'minimal'; root.dataset.fallback = 'cdn'; }
+  const minimal = root.dataset.mode === 'minimal';
+  const reduce = minimal || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const NAME = D.name.toUpperCase();
+  const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+  const C = { acc: css('--h-lime'), accRgb: css('--acc-rgb'), gold: css('--gold'), goldRgb: css('--gold-rgb') };   // the palette, for canvases
+
+  /* Minimal mode uses none of GSAP: this stand-in jumps every tween straight to its end state, so the same code
+   * below runs unchanged whether the libraries are there or not. */
+  function stillLibraries() {
+    const els = t => typeof t === 'string' ? $$(t) : t && t.length !== undefined && !t.nodeType ? [].concat(...Array.from(t, els)) : [t].filter(Boolean);
+    const SKIP = new Set(['duration', 'ease', 'delay', 'stagger', 'overwrite', 'clearProps', 'scrollTrigger', 'onStart', 'onUpdate', 'onComplete']);
+    const apply = (t, v) => {
+      els(t).forEach(el => Object.keys(v).forEach(k => {
+        if (SKIP.has(k)) return;
+        if (!el.style) el[k] = v[k];
+        else if (k === 'opacity') el.style.opacity = v[k];
+        else if (!v[k] || k === 'scale' || k === 'scaleX') el.style.transform = '';
+      }));
+      ['onStart', 'onUpdate', 'onComplete'].forEach(k => v[k] && v[k]());
+      return { kill() {} };
+    };
+    const g = { registerPlugin() {}, killTweensOf() {}, set: apply, to: apply, from: () => ({ kill() {} }), fromTo: (t, a, b) => apply(t, b),
+      timeline: o => { const tl = { to: (t, v) => { apply(t, v); return tl; }, from: () => tl, progress: () => tl }; setTimeout(() => o && o.onComplete && o.onComplete()); return tl; },
+      ticker: { add() {}, remove() {}, lagSmoothing() {} } };
+    const ST = { config() {}, refresh() {}, update() {}, addEventListener() {},
+      create: o => { const s = { start: 0, end: 1, progress: 0, isActive: true, kill() {} }; if (o.onEnter) o.onEnter(s); if (o.onToggle) o.onToggle(s); return s; } };
+    return [g, ST];
+  }
+  const [gsap, ScrollTrigger] = minimal ? stillLibraries() : [window.gsap, window.ScrollTrigger];
+
+  /* How much the device can take: Q scales every particle count. It starts from the hardware and is lowered while
+   * running if frames take too long (see the render loop). */
+  const perf = { q: (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || matchMedia('(pointer: coarse)').matches ? 0.55 : 1 };
+  const loadScript = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+  // the web fonts load without blocking the page; text is re-measured when they are here
+  const webFonts = document.fonts ? new Promise(ok => {
+    const link = $('link[href*="fonts.googleapis"]');
+    if (!link || (link.sheet && link.media === 'all')) ok(); else { link.addEventListener('load', ok); link.addEventListener('error', ok); }
+  }).then(() => Promise.all(['400 100px "Bebas Neue"', '500 30px "JetBrains Mono"', '700 34px "JetBrains Mono"', '500 16px Inter', '600 16px "Space Grotesk"'].map(f => document.fonts.load(f)))).then(() => document.fonts.ready).catch(() => {}) : Promise.resolve();
+  const fontsIn = Promise.race([webFonts, new Promise(ok => setTimeout(ok, 4000))]);            // the card is drawn once, so it waits, 4 s at most
+  // run fn once, when el is within `margin` of the screen
+  const whenNear = (el, fn, margin = '1200px') => { const io = new IntersectionObserver(en => { if (en.some(x => x.isIntersecting)) { io.disconnect(); fn(); } }, { rootMargin: margin }); io.observe(el); };
 
   gsap.registerPlugin(ScrollTrigger);
   ScrollTrigger.config({ ignoreMobileResize: true });
@@ -31,17 +74,29 @@
     el.style.fontSize = clamp(100 * target / w, min, max) + 'px';
   }
 
+  /* Technology names always sit next to a small line icon (the kind of thing it is, not the brand's logo). */
+  const ICONS = {
+    code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>', db: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6M5 12c0 1.700 3.100 3 7 3s7-1.300 7-3"/>',
+    net: '<circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.700 7.200l3.600 3.500M6.700 16.800l3.600-3.500M13.700 10.700l3.600-3.500M13.700 13.300l3.600 3.500"/>',
+    chip: '<rect x="7" y="7" width="10" height="10" rx="1.500"/><path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/>', cloud: '<path d="M7 18a4 4 0 0 1-.5-8A6 6 0 0 1 18 9.500 4.300 4.300 0 0 1 17.500 18z"/>',
+    tree: '<circle cx="12" cy="5" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M12 7v4M12 11L6.800 16.200M12 11l5.200 5.200"/>', flow: '<path d="M4 12h3l2.500-7 4.500 14 2.500-7H20"/>',
+    cube: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>', loop: '<path d="M20 11a8 8 0 0 0-14.500-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14.500 4l1.500-2M20 20v-5h-5"/>'
+  };
+  const iconFor = t => /sql|procedure/i.test(t) ? 'db' : /pytorch|cnn|lstm|resnet/i.test(t) ? 'net' : /forest|scikit|structure/i.test(t) ? 'tree' : /esp32|adxl|cuda|edge/i.test(t) ? 'chip'
+    : /aws/i.test(t) ? 'cloud' : /docker|gazebo|ros2|webgl/i.test(t) ? 'cube' : /ci\/cd/i.test(t) ? 'loop' : /socket|fastapi/i.test(t) ? 'flow' : 'code';
+  const toolList = tools => tools.map(t => `<li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[iconFor(t)]}</svg>${esc(t)}</li>`).join('');
+
   /* ------------------------------------------------------------------ *
    * Render static content
    * ------------------------------------------------------------------ */
   function renderStatic() {
     document.title = `${D.name} — ${D.title}`;
     $('#nav-brand').textContent = D.brand || NAME;
-    $('#loader-name').textContent = NAME;
 
     // hero
     $('#intro-eyebrow').textContent = D.intro.hello;
-    $('#intro-name').innerHTML = D.intro.heading.map(esc).join('<br>');
+    $('#intro-name').innerHTML = D.intro.heading.map(l => `<span class="nl"><span>${esc(l)}</span></span>`).join(' ');
+    $$('.js-resume').forEach(a => { if (!D.resume) { (a.closest('.pill-nav__logo') || a).remove(); return; } a.href = D.resume; a.setAttribute('download', D.resumeName || 'Resume.pdf'); });
     $('#scroll-hint').textContent = D.intro.hint;
 
     // about
@@ -51,7 +106,12 @@
       `<div class="stat"><b data-v="${s.value}" data-pad="${s.pad}" data-suf="${esc(s.suffix)}">${fmtStat(0, s.pad, s.suffix)}</b><span>${esc(s.label)}</span></div>`).join('');
     $('#ascent-eyebrow').textContent = D.about.story.eyebrow;
     $('#ascent-title').textContent = D.about.story.title;
-    $('#alt-camps').innerHTML = storyStops().map(st => `<li><span>${esc(st.name)}</span>${esc(st.short)}</li>`).join('');
+    $('#alt-camps').innerHTML = storyStops().map((st, i) => `<li><button type="button" data-stop="${i}"><span>${esc(st.name)}</span>${esc(st.short)}</button></li>`).join('');
+    // the same story and layers as plain lists: minimal mode shows both, phones show the story as a vertical timeline
+    {
+      $('#lite-story').innerHTML = storyStops().map(st => st.items.map(it => `<li><span class="t-label">${esc(st.name)}</span><h3>${esc(it.title)}</h3><div class="t-sub">${esc(it.sub)}</div><p>${esc(it.text)}</p><div class="tags">${it.tags.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></li>`).join('')).join('');
+      $('#lite-tech').innerHTML = `<div class="sec-head"><div class="eyebrow">${esc(D.tech.eyebrow)}</div><h2 class="sec-title">${esc(D.tech.heading)}</h2></div><ol>` + D.tech.stages.map((s, i) => `<li><span class="tp-num mono">Layer ${pad(i + 1)} · ${esc(s.layer)}</span><h3>${esc(s.full || s.name)}</h3><p>${esc(s.text)}</p><ul class="tp-tools">${toolList(s.tools)}</ul></li>`).reverse().join('') + '</ol>';
+    }
 
     // tech
     const st = D.tech.stages;
@@ -93,7 +153,14 @@
     // projects
     $('#proj-eyebrow').textContent = D.projects.eyebrow;
     $('#proj-title').textContent = D.projects.heading || 'Selected Works';
-    const n = D.projects.items.length;
+    $('#pq').innerHTML = D.projects.items.map((p, i) => { const k = p.mock || {}; return `
+      <article class="pq-card">
+        <div class="pq-top"><span class="mono">${pad(i + 1)} · ${esc(p.cat)}</span><span class="pq-badge mono">${esc(k.badge || '')}</span></div>
+        <h3>${esc(p.title)}</h3><p>${esc(p.desc)}</p>
+        <div class="pq-stat"><b>${esc(k.stat || '')}</b><span class="mono">${esc(k.statLabel || '')}</span></div>
+        <div class="pc-tags">${p.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>
+        <a class="pq-link" href="${esc(p.live || p.more || '#')}" target="_blank" rel="noopener">${esc(p.live ? 'Visit project' : p.moreLabel || 'Read more')} <span aria-hidden="true">↗</span></a>
+      </article>`; }).join('');
     // contact
     $('#contact-eyebrow').textContent = D.contact.eyebrow;
     $('#contact-title').innerHTML = D.contact.heading.map(l => `<span><em>${esc(l)}</em></span>`).join('');
@@ -148,18 +215,75 @@
     }
     $$('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
       const id = a.getAttribute('href');
-      if (id.length < 2) return;
-      const target = $(id);
-      if (!target) return;
+      if (id.length < 2 || !$(id)) return;
       e.preventDefault();
-      const el = target.closest('.pin-spacer') || target;
-      if (!lenis) { el.scrollIntoView({ behavior: 'smooth' }); return; }
-      // if the page is still settling (pins refreshing, the opening collapsing) the target can move mid-scroll — re-aim once it lands
-      lenis.scrollTo(el, { duration: 1.6, onComplete: () => {
-        const off = el.getBoundingClientRect().top;
-        if (Math.abs(off) > 4) lenis.scrollTo(el, { duration: 0.6, force: true });
-      } });
+      if (location.hash !== id) history.pushState(null, '', id);
+      goTo(id);
     }));
+    addEventListener('popstate', () => goTo($(location.hash || '#hero-section') ? location.hash || '#hero-section' : '#hero-section'));
+  }
+  /* Where you were: kept for this tab, as "section + how far into it" (pixels would be wrong after a resize or a mode
+   * switch). It is restored after a refresh, so the opening is only ever played once per visit. */
+  const PLACES = ['#hero-section', '#about', '#tech-stack', '#certificates', '#projects', '#contact', '#footer'];
+  const store = { get: k => { try { return sessionStorage.getItem(k); } catch (_) { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) { /* private mode */ } } };
+  const boxOf = el => (el.closest('.pin-spacer') || el).getBoundingClientRect();
+  function placeNow() {
+    let at = PLACES[0], f = 0;
+    PLACES.forEach(p => { const r = $(p).getBoundingClientRect(); if (r.top <= 2) { at = p; f = clamp(-r.top / Math.max(1, r.height)); } });
+    return [at, f];
+  }
+  function savePlace() { store.set('hg-place', JSON.stringify(placeNow())); }
+  /* Turning a phone or changing the window's width changes the height of every section above you: note the place whenever
+   * scrolling rests, and go back to it once the new layout has settled. (Height-only changes are the address bar: ignored.) */
+  function keepPlaceOnResize() {
+    let width = innerWidth, idle = 0, settle = 0, last = null;
+    addEventListener('scroll', () => { if (settle) return; clearTimeout(idle); idle = setTimeout(() => { if (!settle && innerWidth === width) last = placeNow(); }, 140); }, { passive: true });
+    addEventListener('resize', () => {
+      if (innerWidth === width && !settle) return;
+      width = innerWidth; clearTimeout(idle); clearTimeout(settle);
+      settle = setTimeout(() => { ScrollTrigger.refresh(); if (last) restorePlace(last); settle = setTimeout(() => { settle = 0; }, 160); }, 320);
+    });
+  }
+  addEventListener('pagehide', savePlace);
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  const resume = { seen: store.get('hg-seen') === '1', place: null };
+  try { resume.place = JSON.parse(store.get('hg-place')); } catch (_) { /* nothing saved */ }
+  if (location.hash.length > 1 && $(location.hash) && !resume.place) resume.place = [location.hash, 0];
+  function restorePlace(place = resume.place) {
+    if (!place || !$(place[0])) return;
+    const r = $(place[0]).getBoundingClientRect(), y = Math.round(r.top + scrollY + r.height * place[1]);
+    if (lenis) { lenis.resize(); lenis.scrollTo(y, { immediate: true, force: true }); }        // resize: it clamps to the page height it last knew
+    else window.scrollTo({ top: y, behavior: 'auto' });
+  }
+
+  /* After a refresh or a direct link the page is still settling (fonts, pins, the lanyard): hold the place until it is
+   * steady, and let go the moment the visitor scrolls, taps or presses a key. */
+  function holdPlace() {
+    restorePlace();
+    if (!resume.place) return;
+    let ro = null;
+    const stop = () => { if (ro) ro.disconnect(); ro = null; USER.forEach(t => removeEventListener(t, stop)); };
+    const USER = ['wheel', 'touchstart', 'keydown', 'mousedown', 'popstate'];
+    USER.forEach(t => addEventListener(t, stop, { passive: true }));
+    ro = new ResizeObserver(() => { if (ro) requestAnimationFrame(() => ro && restorePlace()); });
+    ro.observe(document.body);
+    setTimeout(stop, 12000);
+  }
+
+  // go to a section by its "#id"; also used by the expedition tracker
+  function goTo(id, instant) {
+    const target = $(id);
+    if (!target) return;
+    const el = target.closest('.pin-spacer') || target;
+    if (!lenis || instant) {
+      const top = () => id === '#hero-section' ? 0 : el.getBoundingClientRect().top + scrollY;
+      if (lenis) lenis.scrollTo(top(), { immediate: true, force: true }); else window.scrollTo({ top: top(), behavior: 'auto' });
+      return;
+    }
+    // if the page is still settling (pins refreshing, the opening collapsing) the target can move mid-scroll — re-aim once it lands
+    lenis.scrollTo(el, { duration: 1.5, onComplete: () => {
+      if (Math.abs(el.getBoundingClientRect().top) > 4) lenis.scrollTo(el, { duration: 0.6, force: true });
+    } });
   }
 
   /* ------------------------------------------------------------------ *
@@ -208,9 +332,9 @@
   // ScrollExpand settings (same meaning as the React props)
   const EXPAND = { startWidth: 42, startHeight: 58, startRadius: 24, endRadius: 0, mediaZoom: 1.35, scrollDistance: 1.2, holdDistance: 0.35 };
 
-  const dust = { mx: 0, my: 0, tx: 0, ty: 0 };
+  const dust = { mx: 0, my: 0, tx: 0, ty: 0, px: -999, py: -999 };
   function sizeCanvas(cv, scale = 1) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2) * scale;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5) * scale;         // soft shapes: no one can tell 1.5x from 3x, the GPU can
     const w = cv.clientWidth, h = cv.clientHeight;
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const ctx = cv.getContext('2d');
@@ -221,10 +345,13 @@
   function heroParallax() {
     dust.mx += (dust.tx - dust.mx) * 0.05; dust.my += (dust.ty - dust.my) * 0.05;
     hero.stage.style.setProperty('--mx', dust.mx.toFixed(3));
+    hero.stage.style.setProperty('--my', dust.my.toFixed(3));
+    hero.stage.style.setProperty('--sy', hero.done ? clamp(scrollY / innerHeight).toFixed(3) : 0);   // layers part as you climb away
   }
   window.addEventListener('pointermove', e => {
     dust.tx = (e.clientX / innerWidth - 0.5) * 2;
     dust.ty = (e.clientY / innerHeight - 0.5) * 2;
+    if (e.pointerType !== 'touch') { dust.px = e.clientX; dust.py = e.clientY; }
   }, { passive: true });
 
   // ---- Mountain intro: the range itself is a photo (assets/mountain.webp); fog and snow are drawn here
@@ -260,7 +387,7 @@
   const snow = { cv: $('#m-snow'), ctx: null, w: 0, h: 0, pts: [] };
   function initSnow() {
     Object.assign(snow, sizeCanvas(snow.cv));
-    snow.pts = Array.from({ length: Math.round(snow.w * snow.h / 6000) }, () => ({
+    snow.pts = Array.from({ length: Math.round(snow.w * snow.h / 6000 * perf.q) }, () => ({ gx: 0, gy: 0,
       x: Math.random() * snow.w, y: Math.random() * snow.h, r: 0.4 + Math.pow(Math.random(), 2) * 1.8,
       v: 0.6 + Math.random() * 1.6, a: 0.2 + Math.random() * 0.6, ph: Math.random() * 6.28
     }));
@@ -270,7 +397,11 @@
     ctx.clearRect(0, 0, w, h);
     ctx.strokeStyle = '#fff'; ctx.lineCap = 'round';
     for (const p of pts) {
-      p.y += p.v; p.x += -0.45 * p.v + Math.sin(p.ph + p.y * 0.012) * 0.3;
+      // flakes near the pointer are brushed aside, then drift back into the fall
+      const dx = p.x - dust.px, dy = p.y - dust.py, d2 = dx * dx + dy * dy;
+      if (d2 < 16900 && d2 > 1) { const d = Math.sqrt(d2), f = (1 - d / 130) * 0.5; p.gx += dx / d * f; p.gy += dy / d * f * 0.6; }
+      p.gx *= 0.94; p.gy *= 0.94;
+      p.y += p.v + p.gy; p.x += -0.45 * p.v + Math.sin(p.ph + p.y * 0.012) * 0.3 + p.gx;
       if (p.y > h + 8) { p.y = -8; p.x = Math.random() * (w + 200); }
       if (p.x < -10) p.x += w + 20;
       ctx.globalAlpha = p.a; ctx.lineWidth = p.r;
@@ -285,6 +416,7 @@
     if (type.state !== 'idle') return;
     type.state = 'typing';
     const el = $('#intro-type-text'), text = D.intro.typed, o = { n: 0 };
+    if (minimal) { el.textContent = text; type.state = 'done'; return; }
     type.tw = gsap.to(o, {
       n: text.length, duration: Math.max(1.2, text.length * 0.045), ease: 'none', delay: 0.25,
       onUpdate: () => { el.textContent = text.slice(0, Math.round(o.n)); },
@@ -307,15 +439,23 @@
     hero.frame.style.clipPath = `inset(${iy}% ${ix}% ${iy}% ${ix}% round ${r}px)`;
     hero.media.style.transform = `scale(${c.mediaZoom + (1 - c.mediaZoom) * e})`;
     // "Hello" lifts away, the hint fades as soon as you start
-    const out = smooth(p, 0.4, 0.88);
+    // "Hello" comes towards you and dissolves, as if the camera passed through it…
+    const out = smooth(p, 0.28, 0.72);
     hero.hello.style.opacity = 1 - out;
-    hero.hello.style.transform = `translate3d(0, ${-28 * out}px, 0) scale(${1 + 0.06 * out})`;
+    hero.hello.style.transform = `translate3d(0, ${-20 * out}px, 0) scale(${1 + 0.55 * out * out})`;
+    hero.hello.style.visibility = out >= 1 ? 'hidden' : '';
     const gone = smooth(p, 0, 0.12);
     hero.hint.style.opacity = 1 - gone;
     hero.hint.style.transform = `translate3d(0, ${8 * gone}px, 0)`;
     // the first page's text arrives as the frame reaches full bleed
     const inn = smooth(p, 0.68, 1);
-    [hero.head, hero.side].forEach(el => { el.style.opacity = inn; el.style.transform = `translate3d(0, ${18 * (1 - inn)}px, 0)`; });
+    // …and the first page arrives behind it in order: "Hello, I'm" → HARI → GANESH J → the role → the buttons
+    const step = (el, a, b, y) => { const k = smooth(p, a, b); el.style.opacity = k; el.style.transform = k >= 1 ? '' : `translate3d(0, ${(y * (1 - k)).toFixed(1)}px, 0)`; };
+    step($('#intro-eyebrow'), 0.5, 0.74, 16);
+    hero.lines = hero.lines || $$('#intro-name .nl > span');
+    hero.lines.forEach((l, i) => { const k = smooth(p, 0.56 + i * 0.09, 0.84 + i * 0.09); l.style.transform = k >= 1 ? '' : `translate3d(0, ${(105 * (1 - k)).toFixed(1)}%, 0)`; });
+    step($('.intro-type'), 0.72, 0.94, 18);
+    step($('.intro-cta'), 0.8, 1, 18);
     hero.intro.classList.toggle('is-live', inn > 0.6);
     hero.stage.style.setProperty('--hp', e.toFixed(3));            // the mountains rise into place as it opens
     if (inn > 0.25) startType(); else if (inn < 0.02) resetType();
@@ -334,6 +474,8 @@
     if (hero.done) return;
     hero.done = true;
     heroRender(1);
+    $('#skip-intro').hidden = true;
+    store.set('hg-seen', '1');
     const removed = hero.el.offsetHeight - innerHeight, y = window.scrollY;
     const dest = lenis ? lenis.targetScroll : y;                     // where a running smooth scroll (e.g. a nav link) was heading
     hero.el.classList.add('is-open');
@@ -345,8 +487,26 @@
     if (lenis && Math.abs(dest - y) > 4) lenis.scrollTo(Math.max(0, dest - removed), { duration: 1.1, force: true });
   }
 
+  // "Skip intro": open the frame at once instead of by scrolling
+  function skipIntro() {
+    if (hero.done || hero.skipping) return;
+    hero.skipping = true;
+    if (hero.loading) hero.loading.progress(1);
+    const o = { p: hero.p };
+    gsap.to(o, { p: 1, duration: 0.8, ease: 'power2.inOut', onUpdate: () => heroRender(o.p), onComplete: () => {
+      finishOpening(hero.expand);
+      $('.cta-main').focus({ preventScroll: true });
+    } });
+  }
+
   function initHero() {
-    drawFog(); initSnow(); placeRole(); if (document.fonts) document.fonts.ready.then(placeRole);
+    $('#skip-intro').addEventListener('click', skipIntro);
+    if (minimal) {                                                  // no opening, no canvases: the first page as a still
+      hero.done = true; hero.el.classList.add('is-open'); $('#skip-intro').hidden = true;
+      heroRender(1); placeRole(); webFonts.then(placeRole);
+      return;
+    }
+    drawFog(); initSnow(); placeRole(); webFonts.then(placeRole);
     // the mountain as a dither veil (js/dither-veil.js): the pointer reveals the real photo, clicks send a reveal wave
     if (window.DitherVeil) heroVeil = DitherVeil.mount($('.hero-mountains .m-photo'), {
       src: location.protocol === 'file:' && window.MOUNTAIN_DATA_URI ? window.MOUNTAIN_DATA_URI : null,
@@ -360,10 +520,11 @@
     });
     // the frame opens over scrollDistance screens, then holds at full bleed for holdDistance before the page moves on.
     // It only opens once: when it reaches the first page it stays open, and scrolling back up never returns to "Hello".
-    const expand = ScrollTrigger.create({
+    if (resume.seen || (resume.place && resume.place[0] !== '#hero-section')) { hero.done = true; hero.el.classList.add('is-open'); $('#skip-intro').hidden = true; heroRender(1); }   // already seen in this tab, or a deep link: straight in
+    const expand = hero.expand = hero.done ? null : ScrollTrigger.create({
       trigger: hero.el, start: 'top top', end: () => '+=' + Math.round(innerHeight * EXPAND.scrollDistance),
       onUpdate: s => {
-        if (hero.done) return;
+        if (hero.done || hero.skipping) return;
         heroRender(s.progress);
         if (s.progress >= 0.999) requestAnimationFrame(() => finishOpening(expand));
       },
@@ -437,8 +598,8 @@
     const dMain = smoothPath(mainPts), dRope = smoothPath(ropePts);
     const camps = ROUTE.campAt.map(k => P(ROUTE.climb[k]));
     const anchors = [P(ROUTE.vit[0]), P(ROUTE.vit[2])].concat(camps);              // where each stop sits on the main rope
-    const label = (pt, txt, side, cls = '') => `<g class="camp ${cls}" transform="translate(${pt[0].toFixed(1)},${pt[1].toFixed(1)})">
-        <line x1="0" y1="0" x2="0" y2="-24"/><path d="M0,-24 L14,-19 L0,-14Z"/>
+    const label = (pt, txt, side, cls = '', stop = 0) => `<g class="camp ${cls}" data-stop="${stop}" transform="translate(${pt[0].toFixed(1)},${pt[1].toFixed(1)})">
+        <rect class="camp-hit" x="-26" y="-34" width="52" height="46"/><line x1="0" y1="0" x2="0" y2="-24"/><path d="M0,-24 L14,-19 L0,-14Z"/>
         <text x="${side > 0 ? 18 : -18}" y="-13" text-anchor="${side > 0 ? 'start' : 'end'}">${esc(txt.toUpperCase())}</text></g>`;
     // the mountain: stacked contour lines (each one a slice of the surface, filled so it hides the lines behind it)
     const mobile = innerWidth < 900, N = mobile ? 30 : 44, cx = PEAKX * VBW;
@@ -472,7 +633,7 @@
         ${label(anchors[0], D.about.story.start, -1, 'edu')}
         <text class="rope-tag rope-tag-vit" x="${P(ROUTE.vit[2])[0] - 14}" y="${P(ROUTE.vit[2])[1] - 12}" text-anchor="end">VIT</text>
         <text class="rope-tag rope-tag-iitm" x="${P(ROUTE.iitm[2])[0] + 10}" y="${P(ROUTE.iitm[2])[1] + 26}">IIT MADRAS</text>
-        ${camps.map((pt, i) => label(pt, D.about.story.camps[i] || '', i % 2 ? 1 : -1)).join('')}
+        ${camps.map((pt, i) => label(pt, D.about.story.camps[i] || '', i % 2 ? 1 : -1, '', i + 2)).join('')}
       </g>
       <circle id="rope-climber" class="rope-climber" r="5"/>
       <circle id="climber-ring" r="13" class="climber-ring"/>
@@ -514,6 +675,9 @@
       }
       $('#alt-camp').textContent = stop.name;
     };
+    const here = $(`#trail-camps .camp[data-stop="${i}"]`);
+    $$('#trail-camps .camp').forEach(c => c.classList.toggle('is-here', c === here));
+    $$('#alt-camps button').forEach((b, k) => { if (k === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
     $$('#alt-camps li').forEach((li, k) => { li.classList.toggle('is-on', k === i); li.classList.toggle('is-done', k < i); });
     // flags: trailhead flag is stop 0, camp flags are stops 2+
     $$('#trail-camps .camp').forEach((c, k) => c.classList.toggle('on', (k === 0 ? 0 : k + 1) <= i));
@@ -542,20 +706,45 @@
     let alt = alts[0];
     for (let k = 0; k < n; k++) if (e >= asc.stopL[k]) alt = alts[k] + (alts[k + 1] - alts[k]) * clamp((e - asc.stopL[k]) / (asc.stopL[k + 1] - asc.stopL[k]));
     const shown = Math.round(alt / 10) * 10;
+    asc.alt = alt;                                             // the expedition tracker shows the same number
+    asc.el.style.setProperty('--climb', e.toFixed(3));         // the sky warms as you gain height
     $('#alt-val').textContent = shown >= 1000 ? shown.toLocaleString('en-IN') : shown;
     $('#alt-fill').style.transform = `scaleY(${clamp((alt - alts[0]) / (alts[n] - alts[0]))})`;
   }
 
-  function layoutAbout() { layoutAscent(); drawTopo(); if (chart.svg) layoutChart(); }
+  function layoutAbout() { if (innerWidth >= 900) layoutAscent(); drawTopo(); if (chart.svg) layoutChart(); }
 
-  function initAbout() {
-    layoutAbout();
+  // jump straight to a milestone of the climb
+  function goStop(i) {
+    if (!asc.st || !asc.stopL.length) return;
+    const p = Math.min(1, (asc.stopL[i] + (i && i < asc.stopL.length - 1 ? 0.012 : 0)) / 1.06), top = asc.st.start + (asc.st.end - asc.st.start) * p;
+    lenis ? lenis.scrollTo(top, { duration: 1.1 }) : window.scrollTo({ top, behavior: 'smooth' });
+  }
+
+  const wide = matchMedia('(min-width: 900px)');
+  function initTimeline() {
+    const list = $('#lite-story'), items = $$('li', list);
+    const io = new IntersectionObserver(en => en.forEach(x => x.target.classList.toggle('is-on', x.isIntersecting || x.boundingClientRect.top < 0)), { rootMargin: '0px 0px -35% 0px' });
+    items.forEach(li => io.observe(li));
+    ScrollTrigger.create({ trigger: list, start: 'top 65%', end: 'bottom 65%', onUpdate: s => list.style.setProperty('--tl', s.progress.toFixed(3)) });
+  }
+  function pinAscent() {
+    if (asc.st || !wide.matches) return;
+    // the stage stays on screen with position: sticky (like Tech Stack): the browser holds it, so nothing jumps at either end
+    asc.el.style.setProperty('--climb-len', `${Math.max(2, asc.stops.length * 0.5) * 100}vh`);
     asc.st = ScrollTrigger.create({
-      trigger: asc.el, pin: true, start: 'top top', anticipatePin: 1,
-      end: () => '+=' + Math.round(innerHeight * Math.max(2, asc.stops.length * 0.7)), invalidateOnRefresh: true,
+      trigger: asc.el, start: 'top top', end: 'bottom bottom', invalidateOnRefresh: true,
       onUpdate: s => ascentRender(s.progress)
     });
-    gsap.from(['.ascent-head', '.altimeter'], { opacity: 0, y: 30, duration: 0.9, stagger: 0.1, ease: 'power3.out', scrollTrigger: { trigger: asc.el, start: 'top 70%' } });
+  }
+  function initAbout() {
+    if (minimal) { drawTopo(); layoutChart(); return; }
+    layoutAbout();
+    $('#alt-camps').addEventListener('click', e => { const b = e.target.closest('[data-stop]'); if (b) goStop(+b.dataset.stop); });
+    asc.svg.addEventListener('click', e => { const c = e.target.closest('.camp'); if (c) goStop(+c.dataset.stop); });
+    pinAscent(); initTimeline();
+    wide.addEventListener('change', () => { if (wide.matches) pinAscent(); else if (asc.st) { asc.st.kill(true); asc.st = null; } ScrollTrigger.sort(); ScrollTrigger.refresh(); });
+    if (wide.matches) gsap.from(['.ascent-head', '.altimeter'], { opacity: 0, y: 30, duration: 0.9, stagger: 0.1, ease: 'power3.out', scrollTrigger: { trigger: asc.el, start: 'top 70%' } });
   }
 
   /* ------------------------------------------------------------------ *
@@ -595,7 +784,7 @@
   function sizeSnow() {
     if (!snowPeak.dots && SP.n) decodeSnow();
     const s = sizeCanvas(snowPeak.cv); snowPeak.ctx = s.ctx; snowPeak.w = s.w; snowPeak.h = s.h;
-    if (!snowPeak.sprites) snowPeak.sprites = { white: dotSprite('236,242,250'), lime: dotSprite('212,245,60'), ghost: dotSprite('140,170,215') };
+    if (!snowPeak.sprites) snowPeak.sprites = { white: dotSprite('236,242,250'), lime: dotSprite(C.accRgb), gold: dotSprite(C.goldRgb), ghost: dotSprite('140,170,215') };
   }
   function drawSnowPeak(time) {
     const { ctx, w, h, dots } = snowPeak;
@@ -603,10 +792,17 @@
     ctx.clearRect(0, 0, w, h);
     const n = SP.n, line = strata.rv.v / 100 - 0.03, act = strata.idx;
     const aTop = act >= 0 ? Math.max(0, bandY(LEVELS[act + 1])) : 2, aBot = act >= 0 ? bandY(LEVELS[act]) : -1;
-    const k = w / 1000, S = snowPeak.sprites;
+    const k = w / 1000, S = snowPeak.sprites, hot = act === T - 1 ? S.gold : S.lime;
+    // each layer has its own depth: the selected one eases towards you, the others settle back
+    const lift = snowPeak.lift = snowPeak.lift || Array(T).fill(0), edge = snowPeak.edge = snowPeak.edge || LEVELS.map(bandY);
+    for (let b = 0; b < T; b++) lift[b] += ((b === act ? 1 : 0) - lift[b]) * 0.07;
+    // only what can be seen: dots outside the screen are skipped, and slower devices draw fewer, slightly larger ones
+    const x0 = (-strata.peak.offsetLeft - 20) / w, x1 = (strata.stage.clientWidth - strata.peak.offsetLeft + 20) / w;
+    const keep = perf.q >= 1 ? 1 : clamp(0.3 + perf.q * 0.55, 0.4, 1), grow = 1 / Math.sqrt(keep);
     for (let i = 0; i < n; i++) {
       const x = dots[i * 3], y = dots[i * 3 + 1], b = dots[i * 3 + 2], sd = snowPeak.seed[i];
-      const r = (0.5 + b * 0.14) * k;
+      if (x < x0 || x > x1 || (i * 0.618034) % 1 > keep) continue;
+      const r = (0.5 + b * 0.14) * k * grow;
       if (y < line) {                                    // still hidden: a faint ghost of the mountain
         snowPeak.born[i] = 0;
         if (b > 2 && sd < 0.75) { ctx.globalAlpha = 0.1 + b * 0.014; ctx.drawImage(S.ghost, x * w - r, y * h - r, r * 2, r * 2); }
@@ -616,11 +812,14 @@
       const age = (time - snowPeak.born[i]) / 1.1;
       if (age < 0) continue;
       const q = Math.min(1, age), fall = (1 - q) * (1 - q);
-      const px = x * w + Math.sin(sd * 40 + time) * 14 * fall, py = y * h - fall * (60 + sd * 160);
+      let bi = 0; while (bi < T - 1 && y < edge[bi + 1]) bi++;
+      const lf = lift[bi], z = 1 + 0.05 * lf;
+      const px = (PEAK.x + (x - PEAK.x) * z) * w + Math.sin(sd * 40 + time) * 14 * fall, py = y * h - 7 * k * lf - fall * (60 + sd * 160);
+      const rr = r * (1 + 0.22 * lf);
       const tw = 0.82 + 0.18 * Math.sin(time * (1.2 + sd * 2) + sd * 50);
       const inAct = y >= aTop && y <= aBot;
       ctx.globalAlpha = (0.28 + b * 0.075) * q * tw;
-      ctx.drawImage(inAct && b > 2 ? S.lime : S.white, px - r, py - r, r * 2, r * 2);
+      ctx.drawImage(inAct && b > 2 ? hot : S.white, px - rr, py - rr, rr * 2, rr * 2);
     }
     ctx.globalAlpha = 1;
   }
@@ -694,6 +893,7 @@
     strata.peak.classList.toggle('has-active', i >= 0);
     strata.peak.classList.toggle('at-summit', i === T - 1);
     const shown = Math.max(i, 0);
+    strata.legend.forEach((el, k) => el.setAttribute('aria-pressed', String(k === i)));
     [strata.groups, strata.legend].forEach(list => list.forEach((el, k) => {
       el.classList.toggle('is-active', k === i); el.classList.toggle('is-past', i >= 0 && k < i);
       el.classList.toggle('is-shown', k <= shown);                       // bands above the current stage stay hidden
@@ -707,14 +907,16 @@
     tick(220 + k * 90, 0.14, 0.035);
     gsap.to(panel, { opacity: 0, y: 8, duration: 0.15, onComplete: () => {
       $('#tp-num').textContent = `Layer ${pad(k + 1)} · ${st.layer || ''}`;
-      $('#tp-name').textContent = st.name;
-      $('#tp-tools').innerHTML = st.tools.map(t => `<span class="tag">${esc(t)}</span>`).join('');
+      $('#tp-name').textContent = st.full || st.name;
+      $('#tp-tools').innerHTML = toolList(st.tools);
+      gsap.fromTo('#tp-tools li', { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.06, delay: 0.12, ease: 'power2.out' });
       $('#tp-text').textContent = st.text;
       gsap.to(panel, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' });
     } });
   }
 
   function initTech() {
+    if (minimal) return;
     strata.st = ScrollTrigger.create({ trigger: '#tech-stack', start: 'top top', end: 'bottom bottom', onUpdate: s => techRender(s.progress) });
     ScrollTrigger.create({ trigger: '#tech-stack', start: 'top bottom', end: 'bottom top', onToggle: s => { strata.on = s.isActive; } });
     layoutStrata();
@@ -725,17 +927,70 @@
    * CERTIFICATES — the two looping rows fade up as the section scrolls in
    * ------------------------------------------------------------------ */
   /* Certificate viewer: shows the whole certificate, with a link to the PDF (or the credential page). */
-  const certView = { onClose: null };
-  function showCertificate(i, onClose) {
-    const c = D.certs.items[i]; if (!c) return;
+  const certView = { onClose: null, i: 0, zoom: 1, x: 0, y: 0 };
+  function fillCertificate(i) {
+    const list = D.certs.items, c = list[certView.i = (i + list.length) % list.length];
     const [org, date] = String(c.issuer).split(' · ');
     $('#cv-frame').innerHTML = c.full || c.preview
-      ? `<img src="${esc(c.full || c.preview)}" alt="${esc(c.title)} certificate">`
+      ? `<img src="${esc(c.full || c.preview)}" alt="${esc(c.title)} certificate" draggable="false">`
       : `<div class="sc-paper cv-paper"><span class="sp-org">${esc(org)}</span><span class="sp-small">Certificate of completion</span><b>${esc(c.title)}</b><span class="sp-small">Hari Ganesh J${date ? ` · ${esc(date)}` : ''}</span></div>`;
-    $('#cv-cap').textContent = `${c.title} · ${org}${date ? ' · ' + date : ''}`;
+    $('#cv-cap').textContent = `${pad(certView.i + 1)} / ${pad(list.length)} · ${c.title} · ${org}${date ? ' · ' + date : ''}`;
     const pdf = $('#cv-pdf');
     pdf.href = c.file || c.url;
     pdf.querySelector('span').textContent = c.file ? 'Open PDF' : 'View credential';
+    zoomCertificate(1);
+  }
+  // zoom: the + button, a click on the certificate, or the wheel; drag to look around while zoomed
+  function zoomCertificate(z, ox = 0, oy = 0) {
+    const el = $('#cv-frame').firstElementChild, b = $('#cv-zoom'), f = $('#cv-frame');
+    Object.assign(certView, { zoom: z, x: z > 1 ? ox : 0, y: z > 1 ? oy : 0 });
+    if (el) el.style.transform = z > 1 ? `translate(${certView.x}px, ${certView.y}px) scale(${z})` : '';
+    f.classList.toggle('is-zoomed', z > 1);
+    b.textContent = z > 1 ? '－' : '＋'; b.setAttribute('aria-pressed', String(z > 1)); b.setAttribute('aria-label', z > 1 ? 'Zoom out' : 'Zoom in');
+  }
+  // another certificate, without closing (or tearing anything again)
+  function turnCertificate(d) {
+    const f = $('#cv-frame');
+    gsap.to(f, { opacity: 0, x: -24 * d, duration: 0.16, ease: 'power2.in', onComplete: () => { fillCertificate(certView.i + d); gsap.fromTo(f, { opacity: 0, x: 24 * d }, { opacity: 1, x: 0, duration: 0.3, ease: 'power3.out', clearProps: 'transform' }); } });
+  }
+  function initViewer() {
+    const f = $('#cv-frame'); let g = null;
+    $('#cv-prev').addEventListener('click', () => turnCertificate(-1));
+    $('#cv-next').addEventListener('click', () => turnCertificate(1));
+    $('#cv-zoom').addEventListener('click', () => zoomCertificate(certView.zoom > 1 ? 1 : 2));
+    f.addEventListener('pointerdown', e => { if (e.button > 0) return; g = { x: e.clientX, y: e.clientY, ox: certView.x, oy: certView.y }; try { f.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ } });
+    f.addEventListener('pointermove', e => {
+      if (!g || certView.zoom <= 1) return;
+      const lx = f.clientWidth * 0.5, ly = f.clientHeight * 0.5;
+      certView.x = clamp(g.ox + e.clientX - g.x, -lx, lx); certView.y = clamp(g.oy + e.clientY - g.y, -ly, ly);
+      f.firstElementChild.style.transform = `translate(${certView.x}px, ${certView.y}px) scale(${certView.zoom})`;
+    });
+    f.addEventListener('pointerup', e => {
+      if (!g) return;
+      const dx = e.clientX - g.x, dy = e.clientY - g.y, still = Math.hypot(dx, dy) < 8, z = certView.zoom; g = null;
+      if (still) { const r = f.getBoundingClientRect(); zoomCertificate(z > 1 ? 1 : 2, r.left + r.width / 2 - e.clientX, r.top + r.height / 2 - e.clientY); }
+      else if (z <= 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) turnCertificate(dx < 0 ? 1 : -1);       // swipe
+    });
+    f.addEventListener('pointercancel', () => { g = null; });
+    f.addEventListener('wheel', e => { e.preventDefault(); zoomCertificate(clamp(certView.zoom * (e.deltaY < 0 ? 1.12 : 0.89), 1, 3), certView.x, certView.y); }, { passive: false });
+    document.addEventListener('keydown', e => {
+      if ($('#cv').hidden) return;
+      if (e.key === 'ArrowRight') turnCertificate(1); else if (e.key === 'ArrowLeft') turnCertificate(-1);
+      else keepFocus($('.cv-box'), e);
+    });
+  }
+  // Tab stays inside an open dialog
+  function keepFocus(box, e) {
+    if (e.key !== 'Tab') return;
+    const f = $$('a[href], button:not([disabled]), input, textarea', box).filter(x => x.offsetParent), a = f[0], z = f[f.length - 1];
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+    else if (!e.shiftKey && (document.activeElement === z || !box.contains(document.activeElement))) { e.preventDefault(); a.focus(); }
+  }
+  function showCertificate(i, onClose) {
+    if (!D.certs.items[i]) return;
+    certView.back = document.activeElement;
+    fillCertificate(i);
     certView.onClose = onClose || null;
     const cv = $('#cv');
     gsap.killTweensOf(cv);
@@ -749,6 +1004,7 @@
     const cv = $('#cv'); if (cv.hidden) return;
     gsap.to(cv, { opacity: 0, duration: 0.25, onComplete: () => { cv.hidden = true; $('#cv-frame').innerHTML = ''; } });
     if (lenis) lenis.start();
+    if (certView.back && certView.back.focus) certView.back.focus({ preventScroll: true });
     const done = certView.onClose; certView.onClose = null;
     if (done) done();
   }
@@ -757,6 +1013,12 @@
     $('#cv-close').addEventListener('click', closeCertificate);
     $('#cv').addEventListener('click', e => { if (e.target.id === 'cv') closeCertificate(); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCertificate(); });
+    initViewer();
+    if (minimal) {                                                  // a plain grid of certificates; a click opens each one
+      $('#summits').classList.add('is-in');
+      $('#ring').addEventListener('click', e => { const card = e.target.closest('.summit-card'); if (card) { e.preventDefault(); showCertificate(+card.dataset.i); } });
+      return;
+    }
     ScrollTrigger.create({ trigger: '#summits', start: 'top 75%', once: true, onEnter: () => $('#summits').classList.add('is-in') });
     const cards = $$('#ring .summit-card'), n = cards.length, box = $('#cert-ring');
     if (!n) return;
@@ -770,6 +1032,15 @@
     // hovering pauses the ring and settles it on the nearest card, so there is always a front card whose stub can be torn
     box.addEventListener('pointerenter', () => { ring.paused = true; if (ring.target === null) ring.target = Math.round(ring.angle / ring.step) * ring.step; });
     box.addEventListener('pointerleave', () => { ring.paused = false; });
+    // phones: swipe the ring to turn it
+    let sw = null;
+    box.addEventListener('touchstart', e => { sw = e.target.closest('.sc-stub') ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+    box.addEventListener('touchend', e => {
+      if (!sw) return;
+      const dx = e.changedTouches[0].clientX - sw.x, dy = e.changedTouches[0].clientY - sw.y; sw = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) { ring.wait = -4000; ring.angle = Math.round(ring.angle / ring.step) * ring.step; ring.target = null; go(dx < 0 ? 1 : -1); }
+    }, { passive: true });
+    $('#ring-view').addEventListener('click', () => { ring.held = true; showCertificate(front(), () => { ring.held = false; }); });
     ScrollTrigger.create({ trigger: box, start: 'top bottom', end: 'bottom top', onToggle: s => { ring.visible = s.isActive; } });
     let last = -1;
     const render = () => {
@@ -825,8 +1096,15 @@
 
     function begin(card, x, y) {
       const stub = card.querySelector('.sc-stub'), r = stub.getBoundingClientRect();
-      const ghost = stub.cloneNode(true);
-      ghost.classList.add('sc-ghost');
+      // the stub is lifted off as a row of narrow strips, so it can curl like paper instead of turning like a board
+      const ghost = document.createElement('div'), N = r.width < 300 ? 9 : 13, strips = [];
+      ghost.className = 'sc-ghost';
+      for (let k = 0; k < N; k++) {
+        const s = document.createElement('div'), c = stub.cloneNode(true);
+        s.className = 'sc-strip'; s.style.cssText = `left:${F(k * r.width / N)}px;width:${F(r.width / N + 0.8)}px`;
+        c.style.cssText = `left:${F(-k * r.width / N)}px;width:${F(r.width)}px;height:${F(r.height)}px`;
+        s.appendChild(c); ghost.appendChild(s); strips.push(s);
+      }
       Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
       document.body.appendChild(ghost);
       stub.style.visibility = 'hidden';
@@ -843,7 +1121,7 @@
       ring.held = true;
       if (lenis) lenis.stop();
       const p = { x: x ?? r.right - 20, y: y ?? r.top + r.height / 2 };
-      t = { card, i: +card.dataset.i, stub, ghost, hinge, sign: hingeLeft ? 1 : -1, bridges, phase: 'held', theta: 0, thetaV: 0,
+      t = { card, i: +card.dataset.i, stub, ghost, strips, L: r.width, bend: 0, bendV: 0, hinge, sign: hingeLeft ? 1 : -1, bridges, phase: 'held', theta: 0, thetaV: 0,
         sx: 0, sy: 0, vx: 0, vy: 0, spin: 0, pvx: 0, pvy: 0, pt: performance.now(), t0: performance.now(), fade: 1, age: 0,
         start: p, point: p, grab: p, a0: Math.atan2(p.y - hinge.y, p.x - hinge.x), raf: 0, last: performance.now() };
       t.raf = requestAnimationFrame(step);
@@ -852,6 +1130,11 @@
       const s = t, ang = s.theta * s.sign, cos = Math.cos(ang), sin = Math.sin(ang);
       s.ghost.style.transform = `translate(${F(s.sx)}px, ${F(s.sy)}px) rotate(${F(ang * 180 / Math.PI)}deg)`;
       s.ghost.style.opacity = F(s.fade);
+      s.strips.forEach((st, k) => {                                      // slope grows along the strip row; each strip sits on the curve
+        const u = (k + 0.5) / s.strips.length, slope = s.bend * (u - 0.5);
+        st.style.transform = `translateY(${F(s.bend * s.L * (u * u - u) / 2)}px) rotate(${F(slope * 57.3)}deg)`;
+        st.style.setProperty('--sh', F(Math.min(0.5, Math.abs(slope) * 1.6)));
+      });
       let busy = false;
       s.bridges.forEach(b => {
         const dx = b.x - s.hinge.x, ox = b.x, oy = s.hinge.y;
@@ -881,6 +1164,10 @@
     function step(now) {
       const s = t; if (!s) return;
       const dt = Math.min(0.034, Math.max(0.001, (now - s.last) / 1000)); s.last = now;
+      // the curl: the pulled end leads while the paper still holds, whips as it comes free, flutters as it falls
+      const curl = s.phase === 'held' ? s.sign * Math.min(0.55, 0.12 + s.theta * 1.9) : s.phase === 'free' ? Math.max(-0.5, Math.min(0.5, -s.pvy * 0.0005)) + s.sign * 0.14
+        : s.phase === 'drop' ? 0.5 * Math.sin(s.age * 16) : 0;
+      s.bendV += ((curl - s.bend) * 260 - s.bendV * 17) * dt; s.bend += s.bendV * dt;
       if (s.phase === 'held') {
         const intact = s.bridges.filter(b => !b.snapped).length, hold = intact / s.bridges.length;
         const follow = 0.92 * (1 - T.resistance * hold);              // the paper fights hardest at the start
@@ -1004,7 +1291,7 @@
   const chart = { svg: $('#pc-chart'), sec: $('#projects'), open: -1 };
   function layoutChart() {
     const svg = chart.svg, sec = chart.sec, W = sec.clientWidth, H = sec.clientHeight, list = D.projects.items, n = list.length;
-    if (!W || !H) return;
+    if (!W || !H || sec.classList.contains('is-quick')) return;
     const mobile = W < 900, head = $('.pm-head'), tape = $('#pc-ticker');
     const headBottom = head.offsetTop + head.offsetHeight, tapeBottom = tape.offsetParent ? tape.offsetTop + tape.offsetHeight : 0;
     const x0 = W * (mobile ? 0.05 : 0.05), x1 = W * (mobile ? 0.95 : 0.95), yBase = H * 0.9;
@@ -1037,7 +1324,7 @@
       candles += `<g class="cd ${up ? 'up' : 'dn'}" style="--k:${k}"><line x1="${F(x)}" y1="${F(Y(hi))}" x2="${F(x)}" y2="${F(Y(lo))}"/><rect x="${F(x - bw / 2)}" y="${F(top)}" width="${F(bw)}" height="${F(hgt)}" rx=".6"/></g>`;
     }
     // the trend line: start → each summit → an arrow beyond the last one
-    const dots = px.map((p, i) => [p, Y(vPeak[i])]);           // each summit dot sits exactly at its altitude on the grid
+    const dots = chart.dots = px.map((p, i) => [p, Y(vPeak[i])]);           // each summit dot sits exactly at its altitude on the grid
     const pts = [[x0, Y(trend(x0) + 0.1)], ...dots];
     const last = dots[dots.length - 1], prevDot = dots[dots.length - 2] || pts[0];
     const ang = Math.atan2(last[1] - prevDot[1], last[0] - prevDot[0]) * 0.75;
@@ -1059,6 +1346,7 @@
     const peaks = dots.map(([x, y], i) => `<g class="pk" data-i="${i}">
         <rect class="pk-hit" x="${F(x - R * 1.4)}" y="${F(y - 20)}" width="${F(R * 2.8)}" height="${F(yBase - y + 20)}"/>
         <line class="pk-drop" x1="${F(x)}" y1="${F(y)}" x2="${F(x)}" y2="${F(yBase)}"/>
+        <g class="pk-flag" transform="translate(${F(x)},${F(y)})"><path d="M0 0V-26"/><path class="cloth" d="M0 -26C6 -29 10 -23 17 -26V-16C10 -13 6 -19 0 -16Z"/></g>
         <circle class="pk-halo" cx="${F(x)}" cy="${F(y)}" r="${F(R)}"/>
         <circle class="pk-pulse" cx="${F(x)}" cy="${F(y)}" r="11"/>
         <circle class="pk-ring" cx="${F(x)}" cy="${F(y)}" r="11"/>
@@ -1069,8 +1357,8 @@
     svg.innerHTML = `
       <defs>
         <linearGradient id="pc-bar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b9be0" stop-opacity="0"/><stop offset=".18" stop-color="#4f8fd6" stop-opacity=".55"/><stop offset=".82" stop-color="#2f6fb8" stop-opacity=".5"/><stop offset="1" stop-color="#2f6fb8" stop-opacity="0"/></linearGradient>
-        <linearGradient id="pc-drop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d4f53c" stop-opacity=".9"/><stop offset="1" stop-color="#d4f53c" stop-opacity="0"/></linearGradient>
-        <radialGradient id="pc-halo"><stop offset="0" stop-color="#d4f53c" stop-opacity=".22"/><stop offset="1" stop-color="#d4f53c" stop-opacity="0"/></radialGradient>
+        <linearGradient id="pc-drop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.gold}" stop-opacity=".9"/><stop offset="1" stop-color="${C.gold}" stop-opacity="0"/></linearGradient>
+        <radialGradient id="pc-halo"><stop offset="0" stop-color="${C.gold}" stop-opacity=".22"/><stop offset="1" stop-color="${C.gold}" stop-opacity="0"/></radialGradient>
         <filter id="pc-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
       </defs>
       <g class="pc-grid">${grid}</g>
@@ -1089,9 +1377,10 @@
     $$('.pk-label', box).forEach((el, i) => {
       const w = el.offsetWidth, h = el.offsetHeight, [x, y] = dots[i];
       el.style.left = `${Math.max(12, Math.min(W - w - 12, x - w / 2))}px`;
-      el.style.top = `${y - h - (mobile ? 16 : 22)}px`;
+      el.style.top = `${y - h - (mobile ? 16 : 34)}px`;          // clear of the flag
     });
-    $$('.pk', svg).forEach(g => g.classList.toggle('is-open', +g.dataset.i === chart.open));
+    $$('.pk, .pk-label', sec).forEach(g => g.classList.toggle('is-open', +g.dataset.i === chart.open));
+    if (chart.open >= 0) aimCamera(chart.open);
     linkProjects();
   }
 
@@ -1112,6 +1401,30 @@
     });
   }
 
+  // the camera: glide towards a summit (or, with -1, back to the whole range)
+  function aimCamera(i) {
+    const cam = $('#pc-cam'), W = chart.sec.clientWidth, H = chart.sec.clientHeight, on = i >= 0 && chart.dots && !chart.sec.classList.contains('is-quick');
+    chart.sec.classList.toggle('is-focused', on);
+    if (!on) { cam.style.transform = ''; return; }
+    const mob = W < 900, s = mob ? 1.35 : 1.55, [x, y] = chart.dots[i];
+    const tx = clamp(W * (mob ? 0.5 : 0.27) - x * s, W - W * s, 0), ty = clamp(H * (mob ? 0.24 : 0.46) - y * s, H - H * s, 0);
+    cam.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${s})`;
+  }
+
+  // Explore (the summits) or Quick view (a plain grid of every project)
+  function setView(v, boot) {                                        // boot: set up quietly, without moving the page
+    const quick = v === 'quick', was = chart.sec.classList.contains('is-quick');
+    $$('#pv button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === v)));
+    if (quick === was) return;
+    closeProject();
+    chart.sec.classList.toggle('is-quick', quick);
+    $$('.pq-card').forEach((c, k) => c.classList.toggle('is-last', String(k) === store.get('hg-project')));
+    if (quick) gsap.fromTo('.pq-card', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.5, stagger: 0.06, ease: 'power3.out', clearProps: 'transform,opacity' });
+    else layoutChart();
+    ScrollTrigger.refresh();
+    if (!boot) goTo('#projects', true);
+  }
+
   function openProject(i) {
     const list = D.projects.items, n = list.length;
     i = (i + n) % n; chart.open = i;
@@ -1126,14 +1439,24 @@
     $('#pc-stat').textContent = m.stat || '';
     $('#pc-stat-label').textContent = m.statLabel || '';
     $('#pc-lines').innerHTML = (m.lines || []).map(l => `<li>${esc(l)}</li>`).join('');
+    store.set('hg-project', i);                                    // Quick view marks the project you were looking at
     const open = $('#pc-open');
     open.href = p.live || p.more || '#';
     open.querySelector('span').textContent = p.live ? 'Visit project' : (p.moreLabel || 'Read more');
     $$('.pk, .pk-label, .pc-tick', chart.sec).forEach(g => g.classList.toggle('is-open', +g.dataset.i === i));
+    $('#pc-dots').innerHTML = list.map((_, k) => `<i class="${k === i ? 'is-on' : ''}"></i>`).join('') + `<span class="mono">${pad(i + 1)} / ${pad(n)}</span>`;
+    const shots = $('#pc-shots');                                  // optional screenshots / clips (shots: [...] in js/data.js)
+    shots.hidden = !(p.shots && p.shots.length);
+    shots.innerHTML = (p.shots || []).map(s => /\.(mp4|webm)$/i.test(s) ? `<video src="${esc(s)}" controls muted playsinline preload="metadata"></video>` : `<a href="${esc(s)}" target="_blank" rel="noopener"><img src="${esc(s)}" alt="${esc(p.title)} screenshot" loading="lazy"></a>`).join('');
+    aimCamera(i);
+    $('.pc-card').scrollTop = 0;
     const panel = $('#pc-panel');
+    gsap.killTweensOf(panel);
     if (panel.hidden) {
       panel.hidden = false;
-      gsap.fromTo('.pc-card', { opacity: 0, y: 30, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: 'power3.out' });
+      if (lenis) lenis.stop();
+      const sheet = innerWidth < 900;                               // a bottom sheet on phones, a glass panel from the right elsewhere
+      gsap.fromTo('.pc-card', { opacity: 0, x: sheet ? 0 : 60, y: sheet ? 80 : 0 }, { opacity: 1, x: 0, y: 0, duration: 0.7, delay: 0.12, ease: 'power3.out' });
       gsap.fromTo(panel, { opacity: 0 }, { opacity: 1, duration: 0.3 });
       $('#pc-close').focus({ preventScroll: true });
     } else gsap.fromTo(['.pc-main', '.pc-side'], { opacity: 0, x: 14 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.05, ease: 'power3.out' });
@@ -1141,7 +1464,9 @@
   }
   function closeProject() {
     const panel = $('#pc-panel');
-    if (panel.hidden) return;
+    if (panel.hidden || chart.open < 0) return;
+    aimCamera(-1);
+    if (lenis) lenis.start();
     gsap.to(panel, { opacity: 0, duration: 0.25, onComplete: () => { panel.hidden = true; } });
     $$('.pk, .pk-label, .pc-tick', chart.sec).forEach(g => g.classList.remove('is-open'));
     const g = $$('.pk-label', chart.sec)[chart.open]; if (g) g.focus({ preventScroll: true });
@@ -1149,7 +1474,7 @@
   }
 
   function initProjects() {
-    $('#pc-ticker').innerHTML = D.projects.items.map((p, i) => `<button type="button" class="pc-tick" data-i="${i}">${pad(i + 1)} ${esc(p.title.toUpperCase())} <b>${esc((p.mock || {}).stat || '')}</b></button>`).join('<i>/</i>');
+    $('#pc-ticker').innerHTML = D.projects.items.map((p, i) => `<button type="button" class="pc-tick" data-i="${i}">${pad(i + 1)} ${esc(p.title.toUpperCase())} <b>${esc((p.mock || {}).stat || '')}</b></button>`).join('');
     layoutChart();
     $('#pc-close').addEventListener('click', closeProject);
     $('#pc-prev').addEventListener('click', () => openProject(chart.open - 1));
@@ -1160,11 +1485,23 @@
       if (e.key === 'Escape') closeProject();
       else if (e.key === 'ArrowRight') openProject(chart.open + 1);
       else if (e.key === 'ArrowLeft') openProject(chart.open - 1);
+      else keepFocus($('.pc-card'), e);
     });
+    // phones: swipe the sheet sideways for the next summit, pull it down to go back to the range
+    const card = $('.pc-card'); let sw = null;
+    card.addEventListener('touchstart', e => { sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: card.scrollTop <= 0 }; }, { passive: true });
+    card.addEventListener('touchend', e => {
+      if (!sw) return;
+      const dx = e.changedTouches[0].clientX - sw.x, dy = e.changedTouches[0].clientY - sw.y, top = sw.top; sw = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) openProject(chart.open + (dx < 0 ? 1 : -1));
+      else if (top && dy > 90 && dy > Math.abs(dx) * 1.4) closeProject();
+    }, { passive: true });
+    $('#pv').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+    if (minimal) setView('quick', true);
     // the chart draws itself in when the section arrives
     ScrollTrigger.create({ trigger: '#projects', start: 'top 65%', once: true, onEnter: () => $('#projects').classList.add('is-in') });
     if (reduce) $('#projects').classList.add('is-in');
-    gsap.from('.pm-head > *', { opacity: 0, y: 24, duration: 0.9, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: '#projects', start: 'top 70%' } });
+    gsap.from(['#proj-eyebrow', '#proj-title'], { opacity: 0, y: 24, duration: 0.9, stagger: 0.08, ease: 'power3.out', scrollTrigger: { trigger: '#projects', start: 'top 70%' } });
   }
 
   /* ------------------------------------------------------------------ *
@@ -1189,24 +1526,51 @@
         const t = document.createElement('textarea'); t.value = D.email; document.body.appendChild(t); t.select();
         try { document.execCommand('copy'); } catch (_) { /* ignore */ } t.remove();
       }
-      copy.textContent = 'Copied!';
-      setTimeout(() => { copy.textContent = 'Copy Email'; }, 1600);
+      copy.textContent = 'Copied ✓'; copy.classList.add('is-done');
+      setTimeout(() => { copy.textContent = 'Copy email'; copy.classList.remove('is-done'); }, 1800);
     });
 
     const form = $('#contact-form'), note = $('#form-note');
-    form.addEventListener('submit', e => {
+    $('#log-date').textContent = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+    // each field is checked as you leave it, and from then on while you type
+    const RULES = {
+      name: v => v.length >= 2 ? '' : 'Please enter your name.',
+      email: v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? '' : v ? 'That address looks incomplete.' : 'Please enter your email.',
+      message: v => v.length >= 10 ? '' : v ? 'A few more words, please.' : 'Please write a short message.'
+    };
+    const check = el => {
+      const msg = RULES[el.name](el.value.trim()), fld = el.closest('.fld');
+      fld.classList.toggle('is-bad', !!msg); fld.classList.toggle('is-ok', !msg);
+      el.setAttribute('aria-invalid', String(!!msg)); $('.err', fld).textContent = msg;
+      return !msg;
+    };
+    const fields = $$('input, textarea', form);
+    fields.forEach(el => {
+      el.addEventListener('blur', () => { if (el.value.trim()) { el.dataset.seen = 1; check(el); } });
+      el.addEventListener('input', () => { if (el.dataset.seen || !RULES[el.name](el.value.trim())) check(el); });
+    });
+    const burst = () => { $('#contact').classList.remove('is-signed'); void $('#contact').offsetWidth; $('#contact').classList.add('is-signed'); };   // the beacon sends a ring out
+    form.addEventListener('submit', async e => {
       e.preventDefault();
-      const f = new FormData(form);
-      const name = (f.get('name') || '').trim(), email = (f.get('email') || '').trim(), msg = (f.get('message') || '').trim();
-      if (!name || !email || !msg) { note.textContent = 'Please fill in all three fields.'; return; }
-      if (!/^\S+@\S+\.\S+$/.test(email)) { note.textContent = 'That email address looks off.'; return; }
-      const subject = encodeURIComponent(`Portfolio message from ${name}`);
-      const body = encodeURIComponent(`${msg}\n\n— ${name} (${email})`);
-      window.location.href = `mailto:${D.email}?subject=${subject}&body=${body}`;
-      note.textContent = 'Opening your email app…';
-      $('#contact').classList.remove('is-signed'); void $('#contact').offsetWidth;
-      $('#contact').classList.add('is-signed');              // the beacon sends out a burst
-      form.reset();
+      const bad = fields.filter(el => { el.dataset.seen = 1; return !check(el); });
+      if (bad.length) { bad[0].focus(); note.textContent = bad.length > 1 ? 'A few fields need another look.' : 'One field needs another look.'; return; }
+      const [name, email, msg] = fields.map(el => el.value.trim()), btn = $('.send-btn', form);
+      if (D.contact.endpoint) {                                    // a real delivery: the stamp only comes down once it was accepted
+        btn.disabled = true; note.textContent = 'Sending…';
+        try {
+          const r = await fetch(D.contact.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ name, email, message: msg }) });
+          if (!r.ok) throw new Error(r.status);
+          form.reset(); $$('.fld', form).forEach(f => f.classList.remove('is-ok')); fields.forEach(el => { delete el.dataset.seen; });
+          note.textContent = 'Received — thank you. I will write back soon.';
+          form.classList.add('is-logged'); burst(); setTimeout(() => form.classList.remove('is-logged'), 4200);
+        } catch (_) { note.innerHTML = `That did not go through. Please email <a href="mailto:${esc(D.email)}">${esc(D.email)}</a>.`; }
+        btn.disabled = false;
+        return;
+      }
+      // no endpoint: hand the entry to the visitor's own email app. Nothing has been sent yet, so say exactly that and keep the text.
+      window.location.href = `mailto:${D.email}?subject=${encodeURIComponent(`Portfolio message from ${name}`)}&body=${encodeURIComponent(`${msg}\n\n— ${name} (${email})`)}`;
+      note.textContent = 'Your draft is opening — press send in your email app to deliver it.';
+      burst();
     });
     initRegister();
   }
@@ -1248,34 +1612,39 @@
     addEventListener('resize', placePeak);
     ScrollTrigger.addEventListener('refresh', placePeak);
     new ResizeObserver(() => placePeak()).observe(stage);                // the stage grows once the lanyard is in
-    if (!window.Lanyard || !window.WebGLRenderingContext) return;
+    const plain = () => sec.classList.add('no-lanyard');
+    if (minimal || !window.WebGLRenderingContext) { plain(); return; }
 
     // the card faces, the band print — drawn here so they match the theme
-    const LIME = '#d4f53c', INK = '#eef3fa';
+    const LIME = C.gold, INK = '#f4f8fc';
     const face = back => {
       const c = document.createElement('canvas'), W = 1024, H = 1440, g = c.getContext('2d');
       c.width = W; c.height = H;
       const bg = g.createLinearGradient(0, 0, W, H); bg.addColorStop(0, '#16243f'); bg.addColorStop(0.55, '#0e1628'); bg.addColorStop(1, '#090d17');
-      g.fillStyle = bg; g.fillRect(0, 0, W, H);
+      g.fillStyle = back ? '#ece3d0' : bg; g.fillRect(0, 0, W, H);
+      if (back) {
+        g.fillStyle = 'rgba(60,84,112,.22)'; for (let y = 380; y < H - 60; y += 62) g.fillRect(70, y, W - 140, 2);
+        g.fillStyle = '#23405e'; g.textAlign = 'center'; g.textBaseline = 'top'; g.font = '400 150px "Bebas Neue", Impact, sans-serif'; g.fillText('SUMMIT REGISTER', W / 2, 190);
+        return c.toDataURL('image/png');
+      }
       g.strokeStyle = 'rgba(122,167,220,.10)'; g.lineWidth = 2;               // contour lines of a summit
       for (let k = 0; k < 9; k++) { g.beginPath(); for (let x = -20; x <= W + 20; x += 16) { const y = H * 0.62 + k * 48 - 260 * Math.exp(-Math.pow((x - W * 0.62) / 260, 2)) * (1 - k * 0.08) + Math.sin(x / 70 + k) * 10; x < 0 ? g.moveTo(x, y) : g.lineTo(x, y); } g.stroke(); }
-      g.fillStyle = 'rgba(212,245,60,.85)'; g.fillRect(84, 150, 6, 64);
+      g.fillStyle = LIME; g.fillRect(84, 150, 6, 64);
       g.font = '500 30px "JetBrains Mono", monospace'; g.fillStyle = LIME; g.textBaseline = 'top';
-      g.fillText(back ? 'BACK · SIGN IN' : '[06] BASE STATION', 112, 152);
-      g.fillStyle = 'rgba(201,209,220,.55)'; g.fillText(back ? 'NAME · EMAIL · MESSAGE' : 'HARI GANESH J · CONTACT', 112, 192);
-      if (!back) {                                                           // flag badge
-        g.beginPath(); g.arc(W / 2, 470, 112, 0, Math.PI * 2); g.fillStyle = 'rgba(212,245,60,.08)'; g.fill(); g.lineWidth = 4; g.strokeStyle = 'rgba(212,245,60,.6)'; g.stroke();
+      g.fillText('[06] BASE STATION', 112, 152);
+      g.fillStyle = 'rgba(201,209,220,.55)'; g.fillText('HARI GANESH J · CONTACT', 112, 192);
+      {                                                                      // flag badge
+        g.beginPath(); g.arc(W / 2, 470, 112, 0, Math.PI * 2); g.fillStyle = `rgba(${C.goldRgb},.08)`; g.fill(); g.lineWidth = 4; g.strokeStyle = `rgba(${C.goldRgb},.6)`; g.stroke();
         g.fillStyle = LIME; g.fillRect(W / 2 - 40, 410, 8, 130); g.beginPath(); g.moveTo(W / 2 - 32, 414); g.lineTo(W / 2 + 56, 414); g.lineTo(W / 2 + 30, 450); g.lineTo(W / 2 + 56, 486); g.lineTo(W / 2 - 32, 486); g.fill();
       }
       g.textAlign = 'center'; g.fillStyle = INK; g.font = '400 230px "Bebas Neue", Impact, sans-serif';
-      g.fillText(back ? 'SIGN THE' : 'SUMMIT', W / 2, back ? 420 : 640);
-      g.fillText('REGISTER', W / 2, back ? 640 : 860);
-      g.fillStyle = 'rgba(160,180,210,.25)'; g.fillRect(140, back ? 920 : 1110, W - 280, 2);
-      if (back) { g.font = '500 30px "JetBrains Mono", monospace'; g.fillStyle = 'rgba(201,209,220,.6)'; ['NAME ________________', 'EMAIL _______________', 'MESSAGE _____________'].forEach((t, i) => g.fillText(t, W / 2, 990 + i * 70)); }
-      else {
+      g.fillText('SUMMIT', W / 2, 640);
+      g.fillText('REGISTER', W / 2, 860);
+      g.fillStyle = 'rgba(160,180,210,.25)'; g.fillRect(140, 1110, W - 280, 2);
+      {
         g.fillStyle = LIME; const pw = 520, ph = 92, px = (W - pw) / 2, py = 1170;
         g.beginPath(); g.roundRect ? g.roundRect(px, py, pw, ph, 46) : g.rect(px, py, pw, ph); g.fill();
-        g.fillStyle = '#0b0b0c'; g.font = '700 34px "JetBrains Mono", monospace'; g.textBaseline = 'middle'; g.fillText('TAP TO SIGN IN  ↻', W / 2, py + ph / 2 + 2);
+        g.fillStyle = '#080f1c'; g.font = '700 34px "JetBrains Mono", monospace'; g.textBaseline = 'middle'; g.fillText('TAP TO SIGN IN  ↻', W / 2, py + ph / 2 + 2);
         g.textBaseline = 'top'; g.fillStyle = 'rgba(201,209,220,.35)';
         for (let i = 0, x = 300; x < W - 300; i++) { const bw = 3 + ((i * 7) % 5) * 2; g.fillRect(x, 1310, bw, 54); x += bw + 6; }   // barcode
       }
@@ -1285,8 +1654,8 @@
       const c = document.createElement('canvas'), W = 1400, H = 96, g = c.getContext('2d');
       c.width = W; c.height = H;
       g.fillStyle = '#0d1526'; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(212,245,60,.55)'; g.fillRect(0, 9, W, 3); g.fillRect(0, H - 12, W, 3);
-      g.font = '600 34px "JetBrains Mono", monospace'; g.textBaseline = 'middle'; g.fillStyle = '#d4f53c';
+      g.fillStyle = `rgba(${C.goldRgb},.55)`; g.fillRect(0, 9, W, 3); g.fillRect(0, H - 12, W, 3);
+      g.font = '600 34px "JetBrains Mono", monospace'; g.textBaseline = 'middle'; g.fillStyle = C.gold;
       g.fillText('HG.J  ·  SUMMIT REGISTER  ·  BASE STATION  ·  ', 30, H / 2 + 2);
       return c.toDataURL('image/png');
     };
@@ -1297,8 +1666,9 @@
       clearTimeout(swapTimer);
       swapTimer = setTimeout(() => {
         lan.settle();
-        const r = lan.cardRect(), st = offsetIn(stage, sec), minW = narrow() ? Math.min(stage.clientWidth - 8, 330) : 330, minH = 470;
-        const w = Math.max(r.width, minW), h = Math.max(r.height, minH);   // the card's rect is in section px; the form sits in the stage
+        const r = lan.cardRect(), st = offsetIn(stage, sec), minW = narrow() ? Math.min(stage.clientWidth - 8, 350) : 350, w = Math.max(r.width, minW);
+        form.style.width = `${w}px`; form.style.height = 'auto';           // as tall as the page needs, never cut off
+        const h = Math.max(r.height, form.scrollHeight + 2);   // the card's rect is in section px; the form sits in the stage
         Object.assign(form.style, { left: `${r.left + r.width / 2 - w / 2 - st.x}px`, top: `${r.top - st.y}px`, width: `${w}px`, height: `${h}px` });
         lan.freeze(true);
         form.classList.add('is-open'); sec.classList.add('is-signing');
@@ -1313,17 +1683,20 @@
     $('#cc-back').addEventListener('click', closeForm);
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && form.classList.contains('is-open')) closeForm(); });
 
-    const fonts = document.fonts ? Promise.all(['400 100px "Bebas Neue"', '500 30px "JetBrains Mono"', '700 34px "JetBrains Mono"'].map(f => document.fonts.load(f))).catch(() => {}) : Promise.resolve();
-    fonts.then(() => Lanyard.create(host, {
+    let late = false;
+    let giveUp = 0;
+    whenNear(sec, () => { giveUp = setTimeout(() => { late = true; plain(); }, 9000); return Promise.all([fontsIn, loadScript('js/lanyard.js')]).then(() => Lanyard.create(host, {
       frontImage: face(false), backImage: face(true), strapImage: strap(), cardColor: '#0e1626', finish: 'glossy', metal: 'silver',
       cornerRadius: 0.35, size: Math.min(0.6, (narrow() ? 400 : 480) / Math.max(1, sec.clientHeight)), strapWidth: 0.8, gravity: 1, damping: 0.5, elasticity: 0.5, breeze: 0.4,
       anchorPx: () => { const st = offsetIn(stage, sec); return { x: st.x + stage.offsetWidth / 2, y: st.y }; },   // the beacon
-      strapPx: narrow() ? 190 : 230, eventTarget: sec,
+      strapPx: narrow() ? 130 : 150, eventTarget: sec,
       onFlip: toBack => { if (toBack) openForm(); }
     })).then(api => {
+      clearTimeout(giveUp);
+      if (late) { api.destroy(); return; }
       lan = api;
       sec.classList.add('is-lanyard');
-    }).catch(() => { /* no WebGL or no network: keep the plain form */ });
+    }).catch(() => { clearTimeout(giveUp); plain(); }); });              // no WebGL or no network: keep the plain form
   }
 
   function fitFooter() {
@@ -1360,7 +1733,7 @@
     const fmt = new Intl.DateTimeFormat('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz, timeZoneName: 'short' });
     const tickClock = () => { clock.textContent = fmt.format(new Date()); };
     tickClock(); setInterval(tickClock, 15000);
-    $('#sl-top').addEventListener('click', () => { if (lenis) lenis.scrollTo(0, { duration: 2.2 }); else window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    $('#sl-top').addEventListener('click', () => { if (lenis) lenis.scrollTo(0, { duration: 2.2 }); else window.scrollTo({ top: 0, behavior: 'auto' }); });
 
     // faint contour lines across the glass, like a topo map of the summit the beam lands on
     const topo = $('#fg-topo');
@@ -1382,9 +1755,11 @@
     const laserBox = $('#foot-laser'), glass = $('.foot-glass');
     const sizeLaser = () => { laserBox.style.height = `${glass.offsetTop + glass.offsetHeight + 260}px`; };
     sizeLaser(); addEventListener('resize', sizeLaser);
-    const laser = window.LaserFlow && LaserFlow.create(laserBox, { surface: glass, beamPosition: 0.6, color: '#2f6bff', intensity: 1.7, beamWidth: 1.4, flare: 1.4,
+    if (!minimal) whenNear(glass, () => loadScript('js/laser-flow.js').then(() => {
+    const laser = window.LaserFlow && LaserFlow.create(laserBox, { surface: glass, beamPosition: 0.6, color: '#2f6bff', dpr: 1.5, intensity: 1.7, beamWidth: 1.4, flare: 1.4,
       spread: 1.6, spill: 1, fog: 0.25, dust: 1.4, streaks: 1.5, pulse: 1.3, speed: 1.2 });
     if (laser) ScrollTrigger.create({ trigger: glass, start: 'top 85%', once: true, onEnter: () => laser.start() });
+    }).catch(() => {}), '900px');
 
     gsap.from(['.foot-glass', '.summit-log'], { opacity: 0, y: 40, duration: 1, stagger: 0.15, ease: 'power3.out', clearProps: 'transform,opacity',
       scrollTrigger: { trigger: '#footer', start: 'top 80%' } });
@@ -1394,17 +1769,16 @@
    * Loader + intro choreography
    * ------------------------------------------------------------------ */
   function playIntro() {
-    const t = gsap.timeline({
-      delay: 0.1,
-      onComplete: () => { $('#loader').remove(); if (lenis) lenis.start(); }
-    });
+    if (minimal) { $('#loader').remove(); $('#navbar').style.opacity = 1; holdPlace(); return; }
+    const t = hero.loading = gsap.timeline();
+    const open = () => { if (lenis) lenis.start(); const l = $('#loader'); if (l) l.remove(); };
     gsap.set('#navbar', { y: -24 });
-    t.to('.loader-bar', { scaleX: 1, duration: reduce ? 0.2 : 1, ease: 'power2.inOut' })
-     .to('#loader', { yPercent: -100, duration: reduce ? 0.2 : 0.9, ease: 'power4.inOut' }, '+=0.1')
-     .to('#navbar', { opacity: 1, y: 0, duration: 0.8, ease: 'power3.out', onStart: () => pill && pill.intro() }, '-=0.4')
-     .from('#hero-frame', { opacity: 0, scale: 0.92, duration: 1.1, ease: 'power3.out' }, '-=0.6')
-     .from('#hero-hello span', { yPercent: 60, opacity: 0, duration: 0.9, ease: 'power4.out' }, '-=0.8')
-     .from('#scroll-hint', { opacity: 0, duration: 0.6 }, '-=0.4');
+    t.to('#loader', { opacity: 0, duration: 0.45, ease: 'power2.inOut', onComplete: open })       // you can scroll from here on
+     .to('#navbar', { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', onStart: () => pill && pill.intro() }, '-=0.35');
+    if (!hero.done) t.from('#hero-frame', { opacity: 0, scale: 0.94, duration: 0.8, ease: 'power3.out' }, '-=0.6')
+     .from('#hero-hello span', { yPercent: 40, opacity: 0, duration: 0.7, ease: 'power3.out' }, '-=0.6')
+     .from(['#scroll-hint', '#skip-intro'], { opacity: 0, duration: 0.4 }, '-=0.5');
+    if (resume.place) { open(); holdPlace(); addEventListener('load', () => ScrollTrigger.refresh(), { once: true }); }
   }
 
   /* ------------------------------------------------------------------ *
@@ -1426,7 +1800,7 @@
   const SPY = [['#hero-section', '#hero-section'], ['#about', '#about'], ['#tech-stack', '#tech-stack'],
                ['#certificates', '#certificates'], ['#projects', '#projects'], ['#contact', '#contact']];
   const navHrefs = $$('#navbar .pill-nav__item').map(a => a.getAttribute('href'));
-  const pill = window.PillNav ? PillNav.create($('#navbar'), { hoverEffect: 'glide', indicator: 'dot', bounce: 0.3, stretch: 0.5, collapseAt: 760 }) : null;
+  const pill = window.PillNav ? PillNav.create($('#navbar'), { hoverEffect: 'glide', indicator: 'dot', bounce: 0.3, stretch: 0.5, collapseAt: 1000, onMenuToggle: on => { root.classList.toggle('menu-open', on); if (lenis) on ? lenis.stop() : lenis.start(); } }) : null;
   let spyFrame = 0, spyCur = '';
   function updateSpy() {
     let cur = '';
@@ -1435,6 +1809,8 @@
       if (!el) continue;
       if ((el.closest('.pin-spacer') || el).getBoundingClientRect().top <= innerHeight * 0.45) cur = link;
     }
+    const zone = $('#footer').getBoundingClientRect().top <= innerHeight * 0.45 ? 'night' : { '#about': 'about', '#tech-stack': 'tech', '#certificates': 'certs', '#projects': 'projects', '#contact': 'contact' }[cur] || 'home';
+    if (zone !== root.dataset.zone) root.dataset.zone = zone;              // the weather follows; the footer is a calm, clear night
     if (cur === spyCur) return;
     spyCur = cur;
     if (pill) pill.setActive(navHrefs.indexOf(cur));
@@ -1452,11 +1828,22 @@
   initContact();
   fitFooter();
   initFooter();
+  keepPlaceOnResize();
   playIntro();
 
-  // main render loop (only paints what is on screen)
+  // minimal mode has no render loop: the nav follows plain scroll events
+  if (minimal) { let q = 0; addEventListener('scroll', () => { if (!q) q = requestAnimationFrame(() => { q = 0; updateSpy(); }); }, { passive: true }); updateSpy(); }
+
+  // main render loop (only paints what is on screen; the browser itself stops it in a hidden tab)
+  const slow = { n: 0, sum: 0 };
   gsap.ticker.add((time, dtMs) => {
-    if (hero.active) { heroParallax(); drawSnow(); }
+    // too slow for a second and a half? fall back to fewer flakes (never below a third)
+    if (dtMs < 200) { slow.n++; slow.sum += dtMs; }
+    if (slow.n >= 90) {
+      if (slow.sum / slow.n > 24 && perf.q > 0.35) { perf.q *= 0.7; snow.pts.length = Math.round(snow.pts.length * 0.7); dispatchEvent(new CustomEvent('hg-quality', { detail: perf.q })); }
+      slow.n = slow.sum = 0;
+    }
+    if (hero.active) { heroParallax(); if (hero.done || hero.p > 0.02 || time % 0.04 < 0.02) drawSnow(); }
     if (strata.on) drawSnowPeak(time);
     if (++spyFrame % 8 === 0) updateSpy();
     // safety net: a viewport size change that fires no event at all still gets re-measured
@@ -1466,9 +1853,9 @@
   // re-measure once fonts arrive (text widths change)
   const refit = () => {
     fitFooter();
-    layoutStrata();
+    if (!minimal) layoutStrata();
   };
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { refit(); layoutAbout(); ScrollTrigger.refresh(); });
+  webFonts.then(() => { refit(); dispatchEvent(new CustomEvent('hg-fonts')); if (!minimal) layoutAbout(); ScrollTrigger.refresh(); });
   window.addEventListener('load', () => ScrollTrigger.refresh());
 
   /* Re-layout whenever the viewport size changes, however it changes. The pinned projects section is frozen to
@@ -1479,8 +1866,9 @@
   const coarse = matchMedia('(pointer: coarse)');
   function relayout() {
     lastW = innerWidth; lastH = innerHeight;
-    drawFog(); initSnow(); placeRole();
-    refit();
+    placeRole(); refit();
+    if (minimal) { drawTopo(); layoutChart(); return; }
+    drawFog(); initSnow();
     layoutAbout();
     ScrollTrigger.refresh();
   }
@@ -1498,6 +1886,13 @@
   probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1';
   document.body.appendChild(probe);
   if ('ResizeObserver' in window) new ResizeObserver(scheduleRelayout).observe(probe);
+  // sections off screen rest: their CSS animations are paused (css/expedition.css)
+  const rest = new IntersectionObserver(en => en.forEach(x => x.target.classList.toggle('is-resting', !x.isIntersecting)), { rootMargin: '80px' });
+  $$('#hero-section, #about, #tech-stack, #certificates, #projects, #contact, #footer').forEach(s => rest.observe(s));
+
+  // what js/expedition.js and js/mountain-theme.js need
+  window.HG = { D, $, $$, esc, savePlace, boxOf, pill, pad, clamp, root, minimal, reduce, perf, goTo, asc, hero, lenis: () => lenis };
+  dispatchEvent(new Event('hg-ready'));
   if (window.visualViewport) window.visualViewport.addEventListener('resize', scheduleRelayout);
   window.addEventListener('resize', scheduleRelayout);
   window.addEventListener('orientationchange', scheduleRelayout);

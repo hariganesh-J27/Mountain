@@ -236,6 +236,7 @@
     };
     window.addEventListener('resize', evaluate);
     new ResizeObserver(() => { measure(); render(); wake(); }).observe(track);
+    addEventListener('hg-fonts', () => { measure(); wake(); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measure(); wake(); }).catch(() => {});
     evaluate();
 

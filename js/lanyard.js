@@ -13,7 +13,7 @@
  * ========================================================================== */
 (function () {
   'use strict';
-  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+  const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
   let threeLoading = null;
 
   function factory(THREE) {
